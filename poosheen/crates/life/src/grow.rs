@@ -495,9 +495,16 @@ fn attacks(
     // Whoever is an enemy can do something about it.
     let many = many.max(usize::from(of.rank == Role::Enemy && of.breed.is_none()));
     let mut out: Vec<Ref<Attack>> = settled.to_vec();
+    if let Some(k) = body.design.kit {
+        for &attack in &content.kits[k].attacks {
+            if !out.contains(&attack) {
+                out.push(attack);
+            }
+        }
+    }
     let words = &body.design.words;
     let can = |a: &Attack| a.with.is_empty() || a.with.iter().any(|w| roles.contains(&w.key));
-    while out.len() < many.max(settled.len()) {
+    while out.len() < many {
         let next = choose(of.asks, &content.attacks, words, &mut rng, |r, a| {
             let wanted = phases.iter().any(|p| names(p, r, content));
             (can(a) && !out.contains(&r)).then_some((&a.fit, if wanted { 12.0 } else { 1.0 }))
@@ -654,7 +661,11 @@ fn name(
             first.map_or_else(|| noun.clone(), |f| format!("{f} {noun}"))
         },
         |b| {
-            let kit = body.design.kit.map(|k| content.kits[k].name.clone());
+            let kit = body
+                .design
+                .kit
+                .map(|k| &content.kits[k].name)
+                .filter(|name| !name.is_empty());
             let b = &content.breeds[b].name;
             kit.map_or_else(|| b.clone(), |k| format!("{b} {k}"))
         },

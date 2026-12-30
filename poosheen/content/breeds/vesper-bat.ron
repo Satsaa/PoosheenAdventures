@@ -1,6 +1,6 @@
 (
     name: "Vesper bat",
-    about: "Even in flight it wears a high collar. One gold pin keeps the whole thing together.",
+    about: "When it yawns, you can count the same teeth you saw at supper.",
     tags: ["night", "bat"],
     fit: (weight: 0.045, never: ["water"], suits: [("vampiric", 17), ("cave", 15), ("night", 3), ("crypt", 4)]),
     ranks: [Enemy],
@@ -10,10 +10,23 @@
     coats: ["black-cat"],
     hides: ["fur"],
     mixed: true,
-    leans: [("bulk", 0.16), ("height", 0.85), ("wings", 0.98), ("ears", 0.68)],
-    wears: [("wing", ["wings-bat"]), ("mask", []), ("tail", []), ("belly", ["vesper-pin"]),
-            ("muzzle", ["little-fangs"]), ("ear", ["ears-bat"]), ("eyes", ["eyes-slit", "eyes-angry"]), ("horns", []), ("bane", [])],
-    ramps: [("main", ["midnight", "crow"]), ("pale", ["ash-white"]), ("dark", ["wilt-red"]), ("iris", ["petal-red"]), ("glare", ["petal-red"]), ("accent", ["gold"])],
+    // The two forms share a seed and socket names. Keep the same fang choices and
+    // eye colours so each draw survives a shift, even when the body plan changes.
+    wears: [
+        ("wing", ["wings-bat", "vesper-wings"]), ("mask", []), ("tail", []),
+        ("belly", ["vesper-pin"]), ("muzzle", ["little-fangs", "vampire-snarl"]),
+        ("ear", ["ears-bat", "ears-torn", "ears-pointed"]),
+        ("eyes", ["eyes-slit", "eyes-sunken"]), ("horns", []), ("bane", []),
+    ],
+    ramps: [
+        ("main", ["midnight", "crow", "plum", "ash-white", "rust", "slate", "chocolate"]),
+        ("pale", ["ash-white", "wilt-red", "rose", "cream"]),
+        ("dark", ["soot", "crow", "midnight", "wilt-red", "wilt-violet", "chocolate"]),
+        ("cloth", ["midnight", "soot", "plum", "wilt-red", "storm", "teal"]),
+        ("cloth2", ["crimson", "petal-red", "wilt-violet", "rust"]),
+        ("glare", ["crimson", "petal-red", "petal-yellow", "mint"]),
+        ("accent", ["crimson"]), ("trim", ["gold", "brass", "ash-white"]),
+    ],
     attacks: ["dive"],
-    size: (0.82, 0.94),
+    size: (0.77, 1.10),
 )

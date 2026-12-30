@@ -213,3 +213,62 @@ fn alike(a: &Bitmap, b: &Bitmap) -> bool {
     };
     all(a, b) && all(b, a)
 }
+
+#[test]
+fn undead_mages_and_vampire_shifts() {
+    use content::creature::Strikes;
+    use pa_life::{Chosen, creature, shift};
+
+    let c = &*CONTENT;
+    let mage = Chosen::of(c.kits.find("undead-mage").unwrap());
+    let cast = c.attacks.find("cast").unwrap();
+    let wears =
+        |m: &Creature, name: &str| m.from.contains(&Chosen::of(c.features.find(name).unwrap()));
+    let fangs = ["little-fangs", "vampire-snarl"];
+    let wings = ["wings-bat", "vesper-wings"];
+    for name in ["mummy", "vampire"] {
+        let breed = c.breeds.find(name).unwrap();
+        let counts = [0.4, 0.85].map(|threat| {
+            let mut here = at(7, Role::Enemy);
+            here.threat = threat;
+            let mut mages = 0;
+            let mut teeth = [0; 2];
+            let mut flight = [0; 2];
+            let mut hats = 0;
+            for seed in 0..24 {
+                let species = Species::of_breed(breed, &here, seed, c);
+                for member in 0..6 {
+                    let m = species.member(member, c);
+                    let who = format!("{name} {threat} {seed}/{member}");
+                    let magic = m.from.contains(&mage);
+                    assert_eq!(wears(&m, "staff"), magic, "{who}");
+                    let bolt = m.strikes.iter().find(|s| s.of == cast);
+                    assert_eq!(bolt.is_some(), magic, "{who}");
+                    if let Some(s) = bolt {
+                        assert!(matches!(s.hits, Strikes::Shot { count: 3, .. }), "{who}");
+                        assert!(s.shot.is_some(), "{who}");
+                        mages += 1;
+                    }
+                    if name == "vampire" {
+                        hats += usize::from(wears(&m, "hat-top"));
+                        let other = shift::other(&species.grown(member), c).unwrap();
+                        let bat = creature(&other, c).unwrap();
+                        let fang = fangs.iter().position(|f| wears(&m, f)).unwrap();
+                        assert!(wears(&bat, fangs[fang]), "{who}");
+                        teeth[fang] += 1;
+                        flight[wings.iter().position(|w| wears(&bat, w)).unwrap()] += 1;
+                    }
+                }
+            }
+            println!("{name} threat {threat}: {mages}/144 mages");
+            if name == "vampire" {
+                println!("fangs {teeth:?}, wings {flight:?}, top hats {hats}/144");
+                assert!(hats > 0 && hats < 36);
+                assert!(teeth.into_iter().chain(flight).all(|n| n > 0));
+            }
+            mages
+        });
+        let [usual, dire] = counts;
+        assert!(0 < usual && usual < dire && dire < 144, "{name} {counts:?}");
+    }
+}

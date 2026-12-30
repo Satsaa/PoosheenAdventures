@@ -2,11 +2,11 @@
     slot: "mask",
     fit: (needs: ["blood-drinker", "handed"]),
     sketch: (
-        dials: [("whisker", (0.13, 0.25))],
+        dials: [("whisker", (0.13, 0.25)), ("finery", (0, 1))],
         parts: [
             (skin: "dark", shape: Egg(("hx * 1.02", "hy * 0.85", "hz * 0.83")), at: (0, "-hy * 0.38", "hz * 0.17")),
             (skin: "dark", shape: Bough(to: ("whisker", -0.07, 0.046), bow: (0, 0.04, -0.065), from_r: 0.039, to_r: 0.006), at: (0.016, "hy", "-hz * 0.12"), mirror: true),
         ],
-        sockets: [(name: "hat", bone: "@", takes: ["hat"], dims: ("hx * 1.38", "hy", "hz * 1.07"))],
+        sockets: [(name: "hat", times: "finery > 0.61", bone: "@", takes: ["hat"], dims: ("hx * 1.38", "hy", "hz * 1.07"))],
     ),
 )

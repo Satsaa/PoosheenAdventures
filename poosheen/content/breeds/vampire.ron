@@ -11,6 +11,7 @@
     coats: ["gaunt"],
     hides: ["plain"],
     gait: "amble",
+    kits: true,
     mixed: true,
     leans: [
         ("stoop", 0.03), ("legs", 0.79),
@@ -24,9 +25,9 @@
         ("eyes", ["eyes-slit", "eyes-sunken"]), ("shield", []),
     ],
     ramps: [
-        ("main", ["ash-white", "cat-pale"]), ("dark", ["soot", "crow", "midnight"]),
-        ("cloth", ["midnight", "soot", "plum", "wilt-red"]), ("cloth2", ["crimson", "petal-red"]),
-        ("glare", ["crimson"]), ("accent", ["crimson"]), ("trim", ["gold", "brass", "ash-white"]),
+        ("main", ["ash-white", "cat-pale"]), ("dark", ["soot", "crow", "midnight", "wilt-red", "wilt-violet", "chocolate"]),
+        ("cloth", ["midnight", "soot", "plum", "wilt-red", "storm", "teal"]), ("cloth2", ["crimson", "petal-red", "wilt-violet", "rust"]),
+        ("glare", ["crimson", "petal-red", "petal-yellow", "mint"]), ("accent", ["crimson"]), ("trim", ["gold", "brass", "ash-white"]),
     ],
     size: (0.91, 1.12),
 )

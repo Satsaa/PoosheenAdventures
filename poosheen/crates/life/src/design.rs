@@ -113,7 +113,10 @@ impl<'a> Design<'a> {
             if b.kits {
                 let mut rng = d.member.fork("kit");
                 d.kit = choose(of.asks, &content.kits, &d.words, &mut rng, |_, k| {
-                    Some((&k.fit, 1.0))
+                    Some((
+                        &k.fit,
+                        crate::species::magic_weight(of.rank, of.threat, &k.words),
+                    ))
                 });
             }
         }

@@ -1,5 +1,5 @@
 //! Render daily changes and their actual clock schedule for the art review.
-//! night-watch <directory> [seed]    CONTENT can name a different content tree.
+//! night-watch <directory> [seed] [--pairs]    CONTENT can name a different content tree.
 use art::preview::{Canvas, Sky};
 use art::{Baker, Palette};
 use content::{Content, Model, Role};
@@ -25,6 +25,10 @@ fn strip(model: &Model, motion: &str, file: &Path, palette: &Palette) {
             );
         }
     }
+    save(image, file);
+}
+
+fn save(image: Canvas, file: &Path) {
     let file = std::io::BufWriter::new(std::fs::File::create(file).unwrap());
     let mut enc = png::Encoder::new(file, image.w as u32, image.h as u32);
     enc.set_color(png::ColorType::Rgb);
@@ -33,6 +37,33 @@ fn strip(model: &Model, motion: &str, file: &Path, palette: &Palette) {
         .unwrap()
         .write_image_data(&image.bytes(1))
         .unwrap();
+}
+
+/// Compare the same individuals after their actual transformation. Each column
+/// keeps the seed and member used by the world, even for the alternate breed.
+fn pairs(s: &Species, c: &Content, file: &Path, palette: &Palette) {
+    let mut image = Canvas::new(96 * 7, 88 * 2 * 8, [0.20, 0.19, 0.31]);
+    image.light(&Sky::DAY, &[]);
+    for member in 0..7 {
+        let g = s.grown(member);
+        let other = shift::other(&g, c).unwrap();
+        for (row, form) in [&g, &other].into_iter().enumerate() {
+            let m = creature(form, c).unwrap();
+            let baker = Baker::new(&m.model, 32);
+            for view in 0..8 {
+                let frame = baker.bake("idle", 0, Dir8::S.turn(-view));
+                image.put(
+                    &frame,
+                    48 + 96 * member as i32,
+                    69 + 88 * (view * 2 + row as i32),
+                    palette,
+                    &Sky::DAY,
+                    &[],
+                );
+            }
+        }
+    }
+    save(image, file);
 }
 
 fn main() {
@@ -56,6 +87,10 @@ fn main() {
         let Some(rule) = &breed.shift else { continue };
         let mut rng = Rng::new(seed).fork(name);
         let s = Species::of_breed(r, &context, rng.next_u64(), &c);
+        if std::env::args().any(|a| a == "--pairs") {
+            pairs(&s, &c, &dir.join(format!("{name}-pairs.png")), &palette);
+            continue;
+        }
         let g = s.grown(0);
         let day = s.member(0, &c);
         let other = creature(&shift::other(&g, &c).unwrap(), &c).unwrap();

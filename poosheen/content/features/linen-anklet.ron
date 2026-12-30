@@ -3,7 +3,7 @@
     fit: (needs: ["swathed"]),
     sketch: (
         marks: [
-            (bone: "@", skin: "cloth2", times: 2, shape: Box((1, 1, 0.022), 0), at: (0, 0, "0.073 * i"), turn: (3, "14 * side", 0)),
+            (bone: "@", skin: "cloth", times: 2, shape: Box((1, 1, 0.022), 0), at: (0, 0, "0.073 * i"), turn: (3, "14 * side", 0)),
         ],
     ),
 )

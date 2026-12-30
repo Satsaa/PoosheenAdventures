@@ -3,11 +3,14 @@
     fit: (weight: 1.2, only: ["handed"], suits: [("brute", 4), ("swarmer", 1.5), ("archer", 0), ("summoner", 0), ("guard", 0.6)], never: ["folk"]),
     words: ["club", "swings"],
     sketch: (
-        bones: [(name: "weapon", role: "held", turn: (0, -74, -88))],
+        dials: [("banding", (0, 1)), ("haft", (0.25, 0.34)), ("lift", (-61, -42))],
+        bones: [(name: "weapon", role: "held", turn: (0, "lift", -88))],
         parts: [
-            (bone: "weapon", skin: "wood", shape: Limb(to: (0, 0, 0.46), from_r: 0.04, to_r: 0.105), at: (0, 0.03, -0.10)),
-            (bone: "weapon", skin: "horn", shape: Limb(to: (0.07, 0, 0.02), from_r: 0.03, to_r: 0.006), at: (0.075, 0.03, 0.30), mirror: true),
-            (bone: "weapon", skin: "horn", shape: Limb(to: (0, 0.07, 0.02), from_r: 0.03, to_r: 0.006), at: (0, 0.12, 0.22)),
+            // Leave a clear length of handle between the fist and the heavy end.
+            (bone: "weapon", skin: "wood", shape: Limb(to: (0, 0, "haft + 0.1"), from_r: 0.036, to_r: 0.047), at: (0, 0.03, -0.10)),
+            (bone: "weapon", skin: "wood", shape: Limb(to: (0, 0, 0.15), from_r: 0.075, to_r: 0.098), at: (0, 0.03, "haft - 0.045")),
+            (bone: "weapon", when: "banding > 0.36", skin: "metal", shape: Ring(r: 0.091, tube: 0.021), at: (0, 0.03, "haft + 0.085")),
+            (bone: "weapon", when: "banding > 0.75", skin: "metal", shape: Ring(r: 0.076, tube: 0.018), at: (0, 0.03, "haft - 0.02")),
         ],
     ),
 )

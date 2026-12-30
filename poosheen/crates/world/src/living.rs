@@ -131,7 +131,11 @@ pub fn settle(plan: &Plan, staged: &[Staged], towns: &[Town], cast: &mut Cast, w
                 threat,
                 ..Circumstances::default()
             };
-            life::region(&c, many, seed, content)
+            if rank == Role::Enemy {
+                life::packs(&c, many, seed, content)
+            } else {
+                life::region(&c, many, seed, content)
+            }
         };
         let mut wet = tags.clone();
         wet.push("water".into());
@@ -234,7 +238,7 @@ pub fn settle(plan: &Plan, staged: &[Staged], towns: &[Town], cast: &mut Cast, w
                     let c = Circumstances {
                         tags,
                         rank: Role::Enemy,
-                        threat: folk.threat,
+                        threat: s.threat,
                         ..Default::default()
                     };
                     life::local_enemy(&c, &mut rng.fork("burial").at(p.x, p.y), content)
@@ -244,7 +248,15 @@ pub fn settle(plan: &Plan, staged: &[Staged], towns: &[Town], cast: &mut Cast, w
                 let s = local.as_ref().unwrap_or(s);
                 let n = usize::from(group.0)
                     + rng.below(usize::from(group.1.saturating_sub(group.0)) + 1);
-                for _ in 0..n.clamp(1, 6) {
+                let mut n = n.clamp(1, 6);
+                if foe {
+                    // The first member anchors the group. Companions become
+                    // less likely as the cost of each member increases.
+                    let mut size = rng.fork("companions").at(p.x, p.y);
+                    let chance = life::pack_density(s.threat) / life::pack_density(0.);
+                    n = 1 + (1..n).filter(|_| size.chance(chance)).count();
+                }
+                for _ in 0..n {
                     let q =
                         Point::new(p.x + rng.below(7) as i32 - 3, p.y + rng.below(7) as i32 - 3);
                     let free = f.zone_at(q) == z as u32
@@ -376,17 +388,19 @@ pub fn haunt(plan: &Plan, deep: &Deep, cast: &mut Cast, world: &mut World) {
     let content = plan.content;
     let root = plan.rng.fork("haunt");
     // All of one place that are wanted alike are of a few kinds.
-    let mut groups: BTreeMap<(usize, Role, Vec<String>), Vec<&Slot>> = BTreeMap::new();
+    // Share designs between rooms of similar strength. A deep room must
+    // never raise every encounter of the same theme to its own strength.
+    let mut groups: BTreeMap<(usize, Role, Vec<String>, u8), Vec<&Slot>> = BTreeMap::new();
     // Those a room was made for are known already.
     for (i, s) in deep.slots.iter().filter(|(_, s)| s.who.is_none()) {
         groups
-            .entry((*i, s.rank, s.wants.clone()))
+            .entry((*i, s.rank, s.wants.clone(), (s.strength * 5.).round() as u8))
             .or_default()
             .push(s);
     }
     let list: Vec<_> = groups.into_iter().collect();
     let made: Vec<Vec<Species>> = land::par::map(list.len(), |n| {
-        let ((i, rank, wants), slots) = &list[n];
+        let ((i, rank, wants, _), slots) = &list[n];
         let d = &plan.delves[*i];
         let mut tags = wants.clone();
         tags.extend(content.places[d.place].tags.iter().map(|t| t.0.clone()));
@@ -395,7 +409,7 @@ pub fn haunt(plan: &Plan, deep: &Deep, cast: &mut Cast, world: &mut World) {
         let mut chance = root.fork("tier").nth(n as u64);
         let tier = plan.hard(d).and_then(|h| content.tier(h, &mut chance));
         tags.extend(tier.map(|t| content.tiers.name(t).to_owned()));
-        let strong = slots.iter().map(|s| s.strength).fold(0.0, f32::max);
+        let strong = slots.iter().map(|s| s.strength).sum::<f32>() / slots.len() as f32;
         let c = Circumstances {
             tags,
             rank: *rank,
@@ -410,7 +424,7 @@ pub fn haunt(plan: &Plan, deep: &Deep, cast: &mut Cast, world: &mut World) {
         };
         life::region(&c, many, seed, content)
     });
-    for (n, ((.., rank, _), slots)) in list.iter().enumerate() {
+    for (n, ((_, rank, _, _), slots)) in list.iter().enumerate() {
         for (k, s) in slots.iter().enumerate() {
             let mut rng = root.fork("one").nth(n as u64).nth(k as u64);
             // Those that wait together are of a kind.

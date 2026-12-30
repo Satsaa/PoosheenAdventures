@@ -1,0 +1,5 @@
+(
+    // Leave the hands and clothing to the usual breed and weapon rolls.
+    name: "",
+    fit: (weight: 5, needs: ["undead"], only: ["swathed", "blood-drinker"]),
+)

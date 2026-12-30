@@ -1,0 +1,7 @@
+(
+    name: "Mage",
+    fit: (weight: 1, needs: ["undead"], only: ["swathed", "blood-drinker"]),
+    words: ["magic", "ranged"],
+    attacks: ["cast"],
+    wears: [("weapon", ["staff"]), ("shield", [])],
+)

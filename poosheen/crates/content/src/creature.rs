@@ -975,7 +975,11 @@ impl Kind for Variant {
 #[derive(Deserialize, Debug, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct Kit {
+    /// An empty name keeps the breed name alone.
     pub name: String,
+    /// Attacks learned with this kit, before the remaining attacks are drawn.
+    #[serde(default)]
+    pub attacks: Vec<Ref<Attack>>,
     #[serde(default)]
     pub fit: Fit,
     #[serde(default)]

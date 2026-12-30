@@ -1,12 +1,12 @@
 (
     slot: "muzzle",
-    fit: (needs: ["blood-drinker", "handed"]),
+    fit: (needs: ["blood-drinker"]),
     sketch: (
-        dials: [("bite", (0.10, 0.18))],
+        dials: [("bite", (0.42, 0.70))],
         parts: [
             (skin: "mouth", shape: Egg(("hx * 0.55", 0.082, "hz * 0.26")), at: (0, "hy * 0.80", "-hz * 0.36")),
             (skin: "accent", shape: Egg(("hx * 0.23", 0.034, 0.029)), at: (0, "hy * 0.98", "-hz * 0.50")),
-            (skin: "white", shape: Bough(to: (-0.032, -0.015, "-bite"), bow: (0.022, 0.034, 0), from_r: 0.037, to_r: 0.004), at: ("hx * 0.34", "hy", "-hz * 0.22"), mirror: true),
+            (skin: "white", shape: Bough(to: (-0.032, -0.015, "-hz * bite"), bow: (0.022, 0.034, 0), from_r: 0.037, to_r: 0.004), at: ("hx * 0.34", "hy", "-hz * 0.22"), mirror: true),
         ],
     ),
 )

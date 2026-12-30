@@ -3,14 +3,15 @@
     fit: (needs: ["swathed"]),
     words: ["dressed"],
     sketch: (
-        dials: [("fray", (0.18, 0.35)), ("sash", (-15, 15))],
+        dials: [("fray", (0.18, 0.35)), ("sash", (-15, 15)), ("collar", (0, 1))],
         bones: [(name: "strip", role: "dangle", at: ("hx * 0.92", "-hy * 0.27", "-hz * 0.26"))],
         parts: [
             (bone: "strip", skin: "pale", shape: Bough(to: (0.16, -0.21, "-fray"), sway: (0.06, 0, 0.03), from_r: 0.048, to_r: 0.026)),
-            // A broad collar of gold and faience.
-            (skin: "trim", shape: Egg(("hx * 1.09", "hy * 1.27", "hz * 0.28")), at: (0, 0, "hz * 0.49"), turn: (-16, 0, 0)),
-            (skin: "accent", shape: Egg(("hx * 1.12", "hy * 1.36", "hz * 0.17")), at: (0, 0, "hz * 0.50"), turn: (-16, 0, 0)),
-            (skin: "trim", shape: Egg((0.048, 0.033, 0.070)), at: (0, "hy * 1.34", "hz * 0.19")),
+            // Plain wraps, a dyed band, or the full faience collar.
+            (when: "collar > 0.48", skin: "cloth2", shape: Egg(("hx * 1.03", "hy * 1.17", "hz * 0.16")), at: (0, 0, "hz * 0.46"), turn: (-16, "sash", 0)),
+            (when: "collar > 0.78", skin: "trim", shape: Egg(("hx * 1.09", "hy * 1.27", "hz * 0.28")), at: (0, 0, "hz * 0.49"), turn: (-16, 0, 0)),
+            (when: "collar > 0.78", skin: "accent", shape: Egg(("hx * 1.12", "hy * 1.36", "hz * 0.17")), at: (0, 0, "hz * 0.50"), turn: (-16, 0, 0)),
+            (when: "collar > 0.86", skin: "trim", shape: Egg((0.048, 0.033, 0.070)), at: (0, "hy * 1.34", "hz * 0.19")),
         ],
         marks: [
             (bone: "@", skin: "cloth2", times: 3, shape: Box((1, 1, "hz * 0.084"), 0), at: (0, 0, "hz * (0.31 - 0.34 * i)"), turn: (0, "sash + 15 * (i % 2)", 0)),

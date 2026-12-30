@@ -8,6 +8,35 @@ use content::creature::{Breed, Plan, Sham, Showdown, Variant, Way};
 use content::{Content, Hour, Ref, Role};
 use core_::Rng;
 
+/// A group can be out of its usual depth. Draw once per encounter, never
+/// per member. A high draw is rarer and spends more of the room on each foe.
+pub fn pack_threat(base: f32, rng: &mut Rng) -> f32 {
+    let base = base.clamp(0., 1.);
+    let roll = rng.unit() as f32;
+    let offset = if roll < 0.18 {
+        0.15 + 0.22 * rng.unit() as f32
+    } else {
+        0.09 - 0.37 * rng.unit() as f32
+    };
+    (base + offset * (0.55 + 0.45 * base)).clamp(0., 1.)
+}
+
+/// Relative headcount for a given space. Tough packs can still roll many members.
+pub fn pack_density(threat: f32) -> f64 {
+    1.18 - 0.75 * f64::from(threat.clamp(0., 1.))
+}
+
+/// Compare magical ways and outfits with their peers throughout the danger range.
+/// Civilian professions do not depend on the danger of their home.
+pub(crate) fn magic_weight(rank: Role, threat: f32, words: &[content::formula::Word]) -> f64 {
+    if hostile(rank) && words.iter().any(|w| w.text == "magic") {
+        let t = f64::from(threat.clamp(0., 1.));
+        0.48 + 0.5 * t + 2.0 * t * t
+    } else {
+        1.0
+    }
+}
+
 /// What a creature is grown for.
 #[derive(Clone, Debug)]
 pub struct Circumstances {
@@ -128,7 +157,10 @@ impl Species {
                 &mut root.fork("way"),
                 |r, w| {
                     let own = p.ways.iter().find(|(q, _)| *q == r)?;
-                    Some((&w.fit, f64::from(own.1)))
+                    Some((
+                        &w.fit,
+                        f64::from(own.1) * magic_weight(c.rank, c.threat, &w.words),
+                    ))
                 },
             )
         });
@@ -380,15 +412,40 @@ pub fn local_enemy(c: &Circumstances, rng: &mut Rng, content: &Content) -> Optio
 /// The species of a region: `many` on average. Each differs from those before it in how it lives, moves and
 /// looks, as far as there are plans for that here.
 pub fn region(c: &Circumstances, many: f64, seed: u64, content: &Content) -> Vec<Species> {
+    regional(c, many, seed, content, false)
+}
+
+/// A surface habitat can contain several packs of differing strength.
+pub fn packs(c: &Circumstances, many: f64, seed: u64, content: &Content) -> Vec<Species> {
+    regional(c, many, seed, content, true)
+}
+
+fn regional(
+    c: &Circumstances,
+    many: f64,
+    seed: u64,
+    content: &Content,
+    mixed: bool,
+) -> Vec<Species> {
     let root = Rng::new(seed);
     let n = root.fork("many").poisson((many - 1.0).max(0.0)) + 1;
     // Seldom far from what was asked for: one creature does not make a country.
     let n = n.clamp((many * 0.6).ceil().max(1.0) as _, (many * 1.6).ceil() as _);
-    let words = c.words();
     let mut out: Vec<Species> = Vec::new();
     let mut looks = Vec::new();
     for i in 0..n as u64 {
         let mut rng = root.nth(i);
+        let pack;
+        let c = if mixed {
+            pack = Circumstances {
+                threat: pack_threat(c.threat, &mut rng.fork("danger")),
+                ..c.clone()
+            };
+            &pack
+        } else {
+            c
+        };
+        let words = c.words();
         if let Some(s) = local_enemy(c, &mut rng.fork("local"), content)
             && !out.iter().any(|other| other.breed == s.breed)
         {
@@ -406,4 +463,26 @@ pub fn region(c: &Circumstances, many: f64, seed: u64, content: &Content) -> Vec
         looks.push(look);
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stronger_packs_are_rarer_and_smaller() {
+        let root = Rng::new(27);
+        let mut count = [0; 2];
+        let mut members = [0; 2];
+        for i in 0..2048 {
+            let mut rng = root.nth(i);
+            let threat = pack_threat(0.55, &mut rng);
+            let class = usize::from(threat > 0.65);
+            count[class] += 1;
+            members[class] += rng.poisson(4.0 * pack_density(threat));
+        }
+        println!("normal / hard groups {count:?}, members {members:?}");
+        assert!(count[1] > 100 && count[1] < count[0] / 2);
+        assert!(members[1] * count[0] < members[0] * count[1]);
+    }
 }

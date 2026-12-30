@@ -8,7 +8,7 @@
     gaits: [("stalk", 1)],
     size: (1.0, 1.12),
     sketch: (
-        dials: [("bulk", (0, 1)), ("tall", (0, 1)), ("head", (0, 1)), ("legs", (0.36, 0.64)), ("mane", (0, 1)), ("rags", (0, 1)), ("ridge", (0, 1)), ("arms", (0, 1)), ("lop", (-0.2, 0.2)), ("crouch", (0.0, 0.56))],
+        dials: [("bulk", (0, 1)), ("tall", (0, 1)), ("head", (0, 1)), ("legs", (0.36, 0.64)), ("mane", (0, 1)), ("rags", (0, 1)), ("ridge", (0, 1)), ("hackles", (0, 1)), ("arms", (0, 1)), ("lop", (-0.2, 0.2)), ("crouch", (0.0, 0.56))],
         lets: [
             // A heavy build thickens the whole arm and widens the stance.
             ("mass", "max(0, min(1, bulk))"),
@@ -49,7 +49,7 @@
             (bone: "body", skin: "main", shape: Egg(("bw * 0.74", "bd * 0.85", "bh * 0.62")), at: (0, 0, "-bh * 0.55")),
             (bone: "body", skin: "main", shape: Egg(("bw * 1.10", "bd * 1.12", "bh * 0.72")), at: (0, 0, "bh * 0.28"), join: Soft(0.07)),
             (bone: "body", skin: "main", shape: Limb(to: ("0.03 * lop", 0.18, "bh * 0.68"), from_r: 0.17, to_r: 0.154), at: (0, 0.02, "bh * 0.55"), join: Soft(0.04)),
-            (bone: "body", skin: "dark", times: 4, shape: Limb(to: (0, -0.07, "0.05 - 0.006 * i"), from_r: 0.032, to_r: 0.006), at: (0, "-bd * 0.92", "bh * (0.95 - 0.36 * i)")),
+            (bone: "body", when: "hackles > 0.79", skin: "dark", times: 4, shape: Limb(to: (0, -0.07, "0.05 - 0.006 * i"), from_r: 0.032, to_r: 0.006), at: (0, "-bd * 0.92", "bh * (0.95 - 0.36 * i)")),
             (bone: "arm", skin: "main", shape: Ball("0.13 * muscle * (1 + 0.25 * lop * side)")),
             (bone: "arm", skin: "main", shape: Limb(to: (0.11, -0.05, "-ua"), from_r: "0.115 * muscle", to_r: "0.081 * muscle"), join: Soft(0.02)),
             (bone: "elbow", skin: "main", shape: Limb(to: (0.01, 0.15, "-la * (1 + 0.12 * lop * side)"), from_r: "0.092 * muscle", to_r: "0.105 * muscle"), join: Soft(0.01)),
@@ -57,22 +57,24 @@
             (bone: "head", skin: "main", shape: Egg(("hw", "hd", "hh"))),
 
             // A swept crown, independent of the shoulder ruff.
-            (bone: "head", when: "ridge > 0.42", skin: "dark", times: 3, shape: Limb(to: (0, "-0.10 - 0.055*i", "ridge * (0.32 - 0.052*i)"), from_r: 0.089, to_r: 0.006), at: (0, "hd * (0.62 - 0.38*i)", "hh * (1 - 0.06*i)")),
+            (bone: "head", when: "ridge > 0.82", skin: "dark", times: 3, shape: Limb(to: (0, "-0.10 - 0.055*i", "(ridge - 0.55) * (0.48 - 0.075*i)"), from_r: 0.089, to_r: 0.006), at: (0, "hd * (0.62 - 0.38*i)", "hh * (1 - 0.06*i)")),
             (bone: "head", when: "ridge < 0.32", skin: "main", mirror: true, times: 2, shape: Limb(to: ("0.10 + 0.06*i", -0.11, "-0.12*i"), from_r: 0.09, to_r: 0.005), at: ("hw * 0.76", -0.02, "hh * (0.36 - 0.26*i)")),
             // Sometimes one shoulder of the old shirt survives, sometimes both.
             (bone: "arm", when: "rags + 0.19 * side > 0.46", skin: "cloth", shape: Limb(to: (0.055, -0.025, "-ua * 0.5"), from_r: "0.149 * muscle", to_r: "0.117 * muscle")),
             (bone: "arm", when: "rags + 0.19 * side > 0.46", skin: "cloth", times: 3, shape: Limb(to: (0.09, "0.06*(i-2)", "-ua * (0.39 + 0.20*(i%2))"), from_r: 0.048, to_r: 0.008), at: ("0.05 + 0.077 * muscle", "0.068 * (i-2) - 0.02", "-ua * 0.42")),
             (bone: "foot", skin: "horn", times: 3, shape: Limb(to: ("0.01 * (i-2)", 0.09, -0.035), from_r: 0.032, to_r: 0.006), at: ("0.05 * (i-2)", 0.096, 0)),
             (bone: "body", skin: "main", shape: Egg(("bw * 1.18", "bd * 1.19", "bh * 0.70")), at: (0, 0, "bh * 0.72"), join: Soft(0.06)),
-            (bone: "body", skin: "dark", times: 4, mirror: true, shape: Limb(to: ("0.035 + 0.20 * shag", "-0.05 - 0.10 * shag", "0.05 + 0.20 * shag - 0.055 * i"), from_r: "0.056 + 0.068 * shag", to_r: 0.007), at: ("bw * (0.28 + i * 0.18)", "-bd * 0.53", "bh * (1.44 - i * 0.18)")),
+            // Mid-length fur follows the shoulders. Long fur fans out into points.
+            (bone: "body", when: "shag > 0.36", skin: "dark", mirror: true, shape: Egg(("bw * 0.65", "bd * 0.74", "bh * (0.40 + 0.23 * shag)")), at: ("bw * 0.59", "-bd * 0.43", "bh * 0.84"), turn: (0, -26, 0)),
+            (bone: "body", when: "shag > 0.77", skin: "dark", times: 4, mirror: true, shape: Limb(to: ("0.035 + 0.20 * shag", "-0.05 - 0.10 * shag", "0.05 + 0.20 * shag - 0.055 * i"), from_r: "0.056 + 0.068 * shag", to_r: 0.007), at: ("bw * (0.28 + i * 0.18)", "-bd * 0.53", "bh * (1.44 - i * 0.18)")),
             (bone: "body", skin: "pale", times: 3, shape: Limb(to: ("0.06 * (i-2)", 0.043, "-0.14 + 0.04 * (i%2)"), from_r: 0.074, to_r: 0.01), at: ("0.064 * (i-2)", "bd", "bh * 0.67")),
             (bone: "body", skin: "cloth", shape: Ring(r: "bw * 0.695", tube: 0.042), at: (0, 0, "-bh * 0.56")),
             (bone: "body", skin: "cloth", times: 7, shape: Limb(to: ("0.06*cos(i*51)", "0.04*sin(i*51)", "-0.05 - 0.07*(i%3) - 0.12*rags"), from_r: 0.066, to_r: 0.009), at: ("bw * 0.67*cos(i*51)", "bd * 0.74*sin(i*51)", "-bh * 0.55")),
-            (bone: "elbow", skin: "dark", times: 3, shape: Limb(to: ("0.03 + 0.13 * shag", "-0.06 - 0.13 * shag", -0.018), from_r: 0.055, to_r: 0.007), at: (0.035, "0.038*i", "-la * 0.25*i")),
+            (bone: "elbow", when: "shag > 0.51", skin: "dark", times: 3, shape: Limb(to: ("0.03 + 0.13 * shag", "-0.06 - 0.13 * shag", -0.018), from_r: 0.055, to_r: 0.007), at: (0.035, "0.038*i", "-la * 0.25*i")),
             (bone: "hand", skin: "main", shape: Egg(("0.115 * muscle", 0.091, "0.094 * muscle")), join: Soft(0.04)),
         ],
         sockets: [
-            (name: "tail", bone: "body", at: (0, "-bd * 0.76", "-bh * 0.49"), takes: ["tail"], size: 1.03, turn: (91, 0, -26)),
+            (name: "tail", bone: "body", at: (0, "-bd * 0.76", "-bh * 0.49"), takes: ["tail"], size: 1.03, turn: ("112 + 40 * lop", 0, "-38 + 24 * lop")),
             (name: "neck", bone: "body", at: (0, 0.07, "bh * 0.86"), takes: ["neckwear"], dims: ("bw * 1.26", "bd * 1.32", "hh"), chance: 0.38),
             (name: "muzzle", bone: "head", takes: ["muzzle"], dims: ("hw", "hd", "hh")),
             (name: "eyes", bone: "head", takes: ["eyes"], dims: ("hw", "hd", "hh")),

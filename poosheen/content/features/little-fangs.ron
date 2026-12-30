@@ -2,9 +2,10 @@
     slot: "muzzle",
     fit: (needs: ["blood-drinker"]),
     sketch: (
+        dials: [("bite", (0.24, 0.39)), ("gap", (0.20, 0.32))],
         parts: [
             (skin: "mouth", shape: Egg(("hx * 0.43", 0.055, "hz * 0.15")), at: (0, "hy * 0.85", "-hz * 0.34")),
-            (skin: "white", shape: Limb(to: (-0.009, -0.01, "-hz * 0.32"), from_r: 0.027, to_r: 0.005), at: ("hx * 0.26", "hy * 0.99", "-hz * 0.27"), mirror: true),
+            (skin: "white", shape: Limb(to: (-0.009, -0.01, "-hz * bite"), from_r: 0.027, to_r: 0.005), at: ("hx * gap", "hy * 0.99", "-hz * 0.27"), mirror: true),
         ],
     ),
 )

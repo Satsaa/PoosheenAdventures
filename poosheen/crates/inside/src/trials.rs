@@ -740,6 +740,11 @@ fn fight(
     }
     wants.extend(w.theme.foes.iter().cloned());
     let strength = strength(threat, part.depth, lord.is_some());
+    let strength = if lord.is_some() {
+        strength
+    } else {
+        life::pack_threat(strength, &mut rng.fork("danger").nth(u64::from(n.0)))
+    };
     let slot = |at: Point, rank: Role| Slot {
         node: n.0,
         area: k as u32,
@@ -768,6 +773,7 @@ fn fight(
     } else {
         let mean = f64::from(purpose.foes.max(if signal.is_some() { 1.0 } else { 0.0 }))
             * f64::from(threat + 0.2)
+            * life::pack_density(strength)
             * c.tiles.len() as f64
             / 28.0;
         let many = rng.poisson(mean).max(usize::from(signal.is_some()));

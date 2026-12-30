@@ -10,6 +10,7 @@
     coats: ["gaunt"],
     hides: ["plain"],
     gait: "amble",
+    kits: true,
     mixed: true,
     leans: [
         ("arms", 0.80),
@@ -22,10 +23,14 @@
         ("eyes", ["eyes-hollow"]), ("muzzle", []),
     ],
     ramps: [
-        ("main", ["bone", "cloth"]), ("dark", ["bone"]), ("pale", ["cream"]),
-        ("cloth", ["cream", "bone", "mushroom", "straw"]), ("cloth2", ["straw", "wilt-yellow", "teal", "clay"]),
+        // Faded underwraps show at the jaw and hands beneath a dyed shroud.
+        ("main", ["bone", "cloth", "mushroom", "straw", "pale_stone", "wilt-violet", "mint-cream"]),
+        ("dark", ["mushroom", "clay", "slate", "bone"]),
+        ("pale", ["cream", "ash-white", "straw", "cloth"]),
+        ("cloth", ["cream", "bone", "straw", "cloth", "teal", "wilt-red", "plum", "storm", "olive", "rust"]),
+        ("cloth2", ["straw", "cloth", "wilt-yellow", "teal", "clay", "petal-blue", "plum"]),
         ("accent", ["teal", "petal-blue", "crimson"]), ("glare", ["petal-yellow", "mint"]),
-        ("trim", ["gold", "brass"]), ("metal", ["brass"]),
+        ("trim", ["gold", "brass", "ash-white"]), ("metal", ["brass", "slate", "gold"]),
     ],
     size: (0.82, 1.12),
 )
