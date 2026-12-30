@@ -938,13 +938,22 @@ impl Paint<'_> {
             let step = |v: V3| placed.way_in(mul(v, 1.0 / camera.px));
             let (right, down) = (step([1.0, 0.0, 0.0]), step([0.0, 0.0, -1.0]));
             let sight = placed.way_in(away);
-            if faces.edge(inside, sight, right, down) {
+            if self.layers[s].ridge.is_none() && faces.edge(inside, sight, right, down) {
                 tone += (0.6 + skin.polish) * STEP;
             } else if let Some((near, far)) = faces.crossed(inside, sight, 0.0) {
                 // Clear as it is, the more of it one looks through, the darker it is.
                 let deep = ((far - near) / faces.wide()).min(1.0);
                 tone += (0.5 - deep) * 1.2 * skin.polish * STEP;
             }
+        }
+        // Change only the light on the winning surface. Cuts, strict
+        // area coverage, outlines and nearer pieces still own their pixels.
+        if let Some(ridge) = &self.layers[s].ridge
+            && ridge.contains(self.layers[s].frame, x, y)
+            && skin_id == self.baker.model.parts[m.part].skin
+        {
+            normal = ridge.normal;
+            tone = 255.;
         }
         let base = Texel {
             ramp: ramp(skin, world, self.time),

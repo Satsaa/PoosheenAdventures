@@ -1120,3 +1120,37 @@ fn continuity_respects_cuts_and_foreground_depth() {
     assert_eq!(at(0), at(1));
     assert_ne!(at(0), at(4));
 }
+
+/// The generator's straight swords and spearheads fold two mirrored metal
+/// leaves together. Their shared ridge should survive even with ink off.
+#[test]
+fn mirrored_blade_has_a_continuous_ridge() {
+    let mut m = CONTENT.models[CONTENT.models.find("sword").unwrap()].clone();
+    m.parts.truncate(1);
+    m.skins[1].bare = true;
+    m.skins[1].grain = None;
+    let blade = &mut m.parts[0];
+    blade.shape = Shape::Blade {
+        half: 0.08,
+        length: 0.56,
+        thick: 0.014,
+        bend: 0.,
+    };
+    blade.turn = [0., 0., 24.];
+    blade.mirror = true;
+    blade.join = Join::Soft(0.004);
+    for angle in (0..360).step_by(5) {
+        m.bones[0].turn = [0., angle as f32, 0.];
+        let mut b = Baker::new(&m, 32).bake("idle", 0, Dir8::S);
+        for texel in &mut b.texels {
+            if texel.tone != 255 {
+                texel.cover = Cover::None;
+            }
+        }
+        assert!(
+            contiguous(&b) && interior(&b).len() >= 12,
+            "{angle} degrees, {:?}",
+            interior(&b)
+        );
+    }
+}

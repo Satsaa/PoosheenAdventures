@@ -317,7 +317,7 @@ el('copy').onclick=async()=>{
 select(shapes[Number(params.get('kind')??3)]?Number(params.get('kind')??3):3)
 window.addEventListener('resize',draw)
 async function load(){
-  const url=el('earlier').checked?'earlier.wasm':'shape_lab.wasm?v=flat2'
+  const url=el('earlier').checked?'earlier.wasm':'shape_lab.wasm?v=ridge1'
   const response=await fetch(url)
   if(!response.ok)throw Error('Missing baker')
   const result=await WebAssembly.instantiate(await response.arrayBuffer())

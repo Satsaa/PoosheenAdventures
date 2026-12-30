@@ -1,6 +1,8 @@
 //! Looks at each solid by itself: how far away it is at every pixel, whether or not something is in front.
 
 mod path;
+mod ridge;
+use ridge::Ridge;
 
 use crate::grain::stands_out;
 use crate::pose::Camera;
@@ -59,6 +61,7 @@ pub struct Layer {
     pub frame: Frame,
     pub away: Vec<f32>,
     sights: Vec<Sight>,
+    pub ridge: Option<Box<Ridge>>,
     ends: Option<(V3, f32)>,
 }
 
@@ -137,6 +140,7 @@ impl Layer {
                 },
                 away: Vec::new(),
                 sights: Vec::new(),
+                ridge: None,
                 ends: None,
             };
         };
@@ -146,6 +150,7 @@ impl Layer {
             away: vec![NOTHING; frame.wide() * frame.high()],
             sights: Vec::new(),
             ends: solid.ends,
+            ridge: None,
         };
         let away = camera.away();
         // A compound part can contain both exact and sculpted pieces. Only
@@ -219,6 +224,7 @@ impl Layer {
         if continuous {
             path::connect(&mut layer, solid, camera, above, exact);
         }
+        layer.ridge = Ridge::of(solid, camera, &layer);
         layer
     }
 }

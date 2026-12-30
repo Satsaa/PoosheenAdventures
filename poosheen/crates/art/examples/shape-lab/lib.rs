@@ -24,6 +24,8 @@ pub extern "C" fn stride() -> usize {
 
 thread_local! {
     static MASK: RefCell<[u8;N*N]> = const {RefCell::new([0;N*N])};
+    #[cfg(test)]
+    static RIDGE: RefCell<Vec<usize>> = const { RefCell::new(Vec::new()) };
     static OUTPUT: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
 }
 
@@ -244,6 +246,8 @@ pub extern "C" fn bake(
         ],
         scum: vec![],
     };
+    #[cfg(test)]
+    RIDGE.with_borrow_mut(|cells| cells.clear());
     OUTPUT.with_borrow_mut(|out| {
         out.clear();
         out.resize(N * N * 4, 0);
@@ -257,6 +261,10 @@ pub extern "C" fn bake(
                 continue;
             }
             let j = 4 * (row as usize * N + col as usize);
+            #[cfg(test)]
+            if t.tone == 255 && t.cover == Cover::Full {
+                RIDGE.with_borrow_mut(|cells| cells.push(j / 4));
+            }
             let rgb = lit(t, [0.; 3], &palette, &Sky::DAY, &[]).map(|v| (255. * v).round() as u8);
             out[j..j + 3].copy_from_slice(&rgb);
             out[j + 3] = t.cover as u8;
@@ -328,21 +336,41 @@ mod tests {
     }
 
     #[test]
+    fn ridge_stays_connected() {
+        for yaw in [22., 45., 62., 70.] {
+            for spin in 0..360 {
+                bake(3, spin as f32, 0., yaw, 48., 10., 5, 0., 0., 0, 1, 0);
+                let ridge =
+                    RIDGE.with_borrow(|cells| cells.iter().copied().collect::<BTreeSet<_>>());
+                assert!(
+                    ridge.len() >= 30,
+                    "short ridge at {spin}, {yaw}: {}",
+                    ridge.len()
+                );
+                connected(ridge, spin);
+            }
+        }
+    }
+
+    #[test]
     fn thin_blade_stays_connected() {
         for spin in 0..360 {
             bake(3, spin as f32, 0., 68., 18., 1., 5, 0.25, 0.4, 0, 1, 0);
-            let mut cells = fill();
-            let mut stack = vec![cells.pop_first().expect("visible blade")];
-            while let Some(p) = stack.pop() {
-                for row in [p - N, p, p + N] {
-                    for q in row - 1..=row + 1 {
-                        if cells.remove(&q) {
-                            stack.push(q)
-                        }
+            connected(fill(), spin);
+        }
+    }
+
+    fn connected(mut cells: BTreeSet<usize>, spin: i32) {
+        let mut stack = vec![cells.pop_first().expect("visible blade")];
+        while let Some(p) = stack.pop() {
+            for row in [p - N, p, p + N] {
+                for q in row - 1..=row + 1 {
+                    if cells.remove(&q) {
+                        stack.push(q)
                     }
                 }
             }
-            assert!(cells.is_empty(), "gap at {spin} degrees");
         }
+        assert!(cells.is_empty(), "gap at {spin} degrees");
     }
 }
