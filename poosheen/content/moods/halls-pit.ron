@@ -1,0 +1,7 @@
+(
+    name: "Sulphur smoke",
+    about: "Cinders rise from the cracks. The shadows are bruised purple.",
+    over: Within,
+    keys: [(at: 0, sky: 0xad658a, sky_power: 0.6, lamps: 1.48, haze: 1.2, own: 0.38, deep: 0.84)],
+    brings: [("cinders", 1.1), ("cave-mist", 0.32)],
+)

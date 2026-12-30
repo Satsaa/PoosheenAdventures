@@ -1,0 +1,2 @@
+(name: "Widow's petals", from: Air, many: 0.075, life: 8, starts: (0.1, 0.45), moves: (-0.19, 0, 0.21), varies: 0.6, strays: (0.32, 0.35), shape: Flake,
+ colors: [0x6c143d, 0xd92b5a, 0xff6879, 0x9f214e], glows: 0.68, place: Sky, brought: true)

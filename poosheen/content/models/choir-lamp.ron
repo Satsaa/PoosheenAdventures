@@ -1,0 +1,20 @@
+// A pair of porcelain wings holds up a halo.
+(
+    skins: [
+        (ramp: "pale_stone", grain: Some(Rock(0.13))),
+        (ramp: "gold", shine: 1, polish: 0.7),
+        (ramp: "cloud", shine: 0.4),
+        (ramp: "sky", glow: 1),
+    ],
+    parts: [
+        (skin: 0, shape: Box((0.3, 0.3, 0.07), 0.02), at: (0, 0, 0.07)),
+        (skin: 1, shape: Drum(r: 0.21, half: 0.045, round: 0), at: (0, 0, 0.16)),
+        (skin: 0, shape: Drum(r: 0.145, half: 0.24, round: 0.02), at: (0, 0, 0.43)),
+        (skin: 1, shape: Ring(r: 0.15, tube: 0.045), at: (0, 0, 0.63)),
+        (skin: 2, times: 4, mirror: true, shape: Limb(to: ("0.31 - 0.04*i", 0, "0.66 - 0.1*i"), from_r: 0.097, to_r: 0.025), at: (0.092, "0.08*i - 0.2", 0.6)),
+        (skin: 1, shape: Egg((0.11, 0.11, 0.22)), at: (0, 0, 0.72)),
+        (skin: 3, shape: Egg((0.13, 0.115, 0.21)), at: (0, 0, 1.01)),
+        (skin: 1, shape: Ring(r: 0.2, tube: 0.035), at: (0, 0, 1.32)),
+    ],
+    views: 1,
+)

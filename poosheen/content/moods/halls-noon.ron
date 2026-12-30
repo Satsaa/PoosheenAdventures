@@ -1,0 +1,7 @@
+(
+    name: "High noon",
+    about: "The air is full of bright flakes beaten off the sun.",
+    over: Within,
+    keys: [(at: 0, sky: 0xffe6a3, sky_power: 0.76, lamps: 1.04, haze: 0.46, own: 0.18, deep: 0.48)],
+    brings: [("gilt-motes", 0.9), ("cloud-motes", 0.25)],
+)

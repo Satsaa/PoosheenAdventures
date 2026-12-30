@@ -1,0 +1,11 @@
+(
+    about: "Where the banks catch the sun, the flowers have beaks.",
+    only: ["jungle"],
+    never: ["path"],
+    at: [],
+    thick: 0.22,
+    stands: (0.31, 5),
+    near: [(Water, 2), (Foot, 1.4)],
+    of: [("lobster-claw", 6), ("fern", 3), ("finger-fungus", 0.45), ("glow-mushroom", 0.12)],
+    kin: [("ferny", 2), ("threads", 1)],
+)

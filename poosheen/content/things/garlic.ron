@@ -1,0 +1,10 @@
+(
+    name: "Garlic",
+    about: "Pull up the bulb and plant a clove. In the marches they put one by every door.",
+    tags: ["garlic", "plant", "crop", "harvest", "ware", "savoury", "food"],
+    models: [("garlic", 1)],
+    item: (),
+    strays: 0.33,
+    // Escaped cloves spread across country borders as well as within a stand.
+    company: [(of: [("garlic", 1)], many: 1.8, within: 7)],
+)

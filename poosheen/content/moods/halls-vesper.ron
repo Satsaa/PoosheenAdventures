@@ -1,0 +1,7 @@
+(
+    name: "Vesper hour",
+    about: "Cold violet mist reaches halfway up the candles.",
+    over: Within,
+    keys: [(at: 0, sky: 0x9b7bc5, sky_power: 0.63, lamps: 1.37, haze: 1.04, own: 0.26, deep: 0.81)],
+    brings: [("cave-mist", 0.8), ("night-motes", 0.52)],
+)

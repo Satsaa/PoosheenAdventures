@@ -1,0 +1,17 @@
+(
+    name: "Jungle loam", ramp: "canopy", tags: ["soft", "wooded", "wild", "wet", "jungle"],
+    puddles: 0.8, covers: 57, ragged: 0.23, passes: ["wild"], treads: Some("trail"),
+    bares: [("leaf_litter", 0.06), ("mud", 0.04)],
+    brow: Some((thick: 0.19, over: 0.15, clump: 0.34, blades: 0.22, under: Some("mire"), roots: Some("bark"))),
+    ground: (layers: [
+        (pattern: Flat),
+        (pattern: Mottle(size: 1.3), ramp: "mire", cover: 0.3),
+        (pattern: Tufts(size: 0.22, lean: 0.05), cover: 0.19, stirs: 1),
+        (pattern: Tufts(size: 0.48, lean: 0.15), ramp: "frond", cover: 0.08, stirs: 1),
+        (pattern: Flowers(size: 0.18), ramp: "ginger", cover: 0.009),
+    ]),
+    wall: (layers: [
+        (pattern: Flat, ramp: "soil_dusk"),
+        (pattern: Mottle(size: 0.6), ramp: "mire", cover: 0.4),
+    ], form: Some(Beds(of: ["soil_dusk", "mire", "mud"], h: 0.32, ledge: 0.1, lumps: 0.15, gullies: 0.1, stones: Some(("mire", 0.1)), roots: Some(("bark", 0.85))))),
+)

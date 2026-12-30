@@ -1,0 +1,8 @@
+(
+    name: "Choir lamp",
+    about: "Two wings folded around a single note. It has been held for seven hundred years.",
+    tags: ["angelic", "holy", "glow", "pillar"],
+    models: [("choir-lamp", 1)],
+    solid: true,
+    light: (color: 0xc3eeff, reach: 4.1, height: 1.06, power: 0.95),
+)

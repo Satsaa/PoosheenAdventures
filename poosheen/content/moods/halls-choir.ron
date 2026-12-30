@@ -1,0 +1,7 @@
+(
+    name: "Pearl light",
+    about: "Gold dust hangs in a pool of pale blue light.",
+    over: Within,
+    keys: [(at: 0, sky: 0xbde9ff, sky_power: 0.74, lamps: 1.06, haze: 0.85, own: 0.14, deep: 0.42)],
+    brings: [("cloud-motes", 0.7), ("gilt-motes", 0.28)],
+)
