@@ -1,0 +1,12 @@
+(
+    name: "Old growth",
+    about: "It outlived the road. Buttress roots reach over the bank where the cart wheels used to run.",
+    way: Shape,
+    sort: Some(Plant),
+    many: 3,
+    apart: true,
+    tags: ["old-growth"],
+    called: "Old $it",
+    dials: [("great", (0.85, 1)), ("stout", (0.58, 0.8)), ("wide", (1.05, 1.22)), ("tall", (1.1, 1.35))],
+    thing: (size: (2, 2), strays: 0.08, solid: true, about: "The moss on its roots remembers the road."),
+)

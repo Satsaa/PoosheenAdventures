@@ -1,0 +1,12 @@
+(
+    name: "Cathedral tree",
+    about: "Two trunks part above the same deep roots. The upper branches carry a little forest of their own.",
+    way: Shape,
+    sort: Some(Plant),
+    many: 2,
+    apart: true,
+    tags: ["cathedral-tree"],
+    called: "Ancient $it",
+    dials: [("great", (1.35, 1.55)), ("stout", (0.68, 0.88)), ("split", (0.66, 0.92)), ("wide", (1.16, 1.29)), ("tall", (1.32, 1.55)), ("lean", (0, 0.06))],
+    thing: (size: (3, 3), strays: 0.04, solid: true, about: "Two stems, one tree. The first houses here were built in its shade."),
+)
