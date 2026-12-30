@@ -37,3 +37,17 @@ test('crossing vertical keeps the blade length and taper',()=>{
     assert.deepEqual(rows.slice(0,4).map(row=>row.replaceAll('0','').length),[1,2,3,4])
   }
 })
+
+test('the 244.6° pentagon keeps the last column together at 157.4° tilt',()=>{
+  // Projected vertices from the 18 px planar pentagon in the WebAssembly bake.
+  const polygon=[[-8.341347,-1.895388],[-1.352080,-8.833435],[7.505715,-3.563974],
+    [5.990865,6.630779],[-3.803155,7.662022]]
+  const raw=balanceSpans(areas(polygon,n),n,1)
+  for(const mask of [raw,supportedMask(raw,n,1)]){
+    assert.equal(mask.reduce((a,b)=>a+b),178)
+    assert.equal(strips(mask,n)[n/2+6].slice(n/2+2,n/2+6),'1100')
+    for(const step of [1,n]){
+      for(const row of strips(mask,step))assert.doesNotMatch(row,/10+1/)
+    }
+  }
+})

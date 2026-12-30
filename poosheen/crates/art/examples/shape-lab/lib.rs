@@ -370,6 +370,18 @@ mod tests {
     }
 
     #[test]
+    fn flat_faces_only_need_a_path_when_projected_thin() {
+        // An empty diagnostic mask exposes every sample added by continuity.
+        MASK.with_borrow_mut(|m| m.fill(0));
+        for (turn, tilt, sides) in [(244.6, 157.4, 5), (43., 45., 6)] {
+            bake(2, turn, tilt, 0., 18., 4., sides, 0., 0., 0, 1, 1);
+            assert!(fill().is_empty());
+        }
+        bake(2, 43., 89., 0., 18., 4., 6, 0., 0., 0, 1, 1);
+        connected(fill(), 43);
+    }
+
+    #[test]
     fn continuity_can_repair_a_strict_area_mask() {
         // The entire edge-on projection is narrower than half a pixel.
         MASK.with_borrow_mut(|m| m.fill(0));

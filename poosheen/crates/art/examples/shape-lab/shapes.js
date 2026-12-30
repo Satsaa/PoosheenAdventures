@@ -4,6 +4,7 @@ const shapes = [...document.querySelectorAll('nav button')]
 const screenCanvas = el('screen'), ctx = screenCanvas.getContext('2d')
 const image = el('native'), nativeCtx = image.getContext('2d')
 const params = new URLSearchParams(location.search)
+const revision = new URL(document.currentScript.src).searchParams.get('v') || 'local'
 const state = {}, inputs = {}
 const toggles = ['ink','diff','edge','grid','join','area','trim','balance']
 let engine, drag, playing = false, previous, kind = 3
@@ -210,10 +211,12 @@ function supportedMask(raw,n,across){
 }
 // The middle of a selected cell can miss the solid. Trace a ray through
 // the centroid of its actual covered portion, before lighting and ink.
-function spanOffsets(mask,strict,polygon,n){
+function spanOffsets(mask,coverage,polygon,n){
   const offsets=new Float32Array(2*n*n)
   mask.forEach((v,k)=>{
-    if(!v||strict[k])return
+    // A half-covered cell can put the centre within the ray tracer's
+    // top-left bias. Use an interior sample there too.
+    if(!v||coverage[k]>.5001)return
     const x=k%n-n/2,y=Math.floor(k/n)-n/2
     const face=strip(strip(polygon,1,y),0,x)
     let weight=0,cx=0,cy=0
@@ -273,7 +276,7 @@ function draw() {
   const mask=area&&el('trim').checked?supportedMask(spans,stride,across):spans
   if(area)new Uint8Array(engine.memory.buffer,engine.mask(),mask.length).set(mask)
   if(balance){
-    const offsets=spanOffsets(mask,strict,polygons[0],stride)
+    const offsets=spanOffsets(mask,fractions[0],polygons[0],stride)
     new Float32Array(engine.memory.buffer,engine.offsets(),offsets.length).set(offsets)
   }
   const read=ptr=>new Uint8Array(engine.memory.buffer,ptr,stride*stride*4)
@@ -438,7 +441,7 @@ el('save').onclick=()=>{
 }
 el('copy').onclick=async()=>{
   const url = new URL(location.href)
-  url.search=new URLSearchParams({...state,kind})
+  url.search=new URLSearchParams({...state,kind,v:revision})
   for(const id of toggles)url.searchParams.set(id,+el(id).checked)
   history.replaceState(null,'',url)
   try {
@@ -450,7 +453,7 @@ el('copy').onclick=async()=>{
 select(shapes[Number(params.get('kind')??3)]?Number(params.get('kind')??3):3)
 window.addEventListener('resize',draw)
 async function load(){
-  const url=el('earlier').checked?'earlier.wasm':'shape_lab.wasm?v=spans1'
+  const url=el('earlier').checked?'earlier.wasm':'shape_lab.wasm?v='+revision
   const response=await fetch(url)
   if(!response.ok)throw Error('Missing baker')
   const result=await WebAssembly.instantiate(await response.arrayBuffer())

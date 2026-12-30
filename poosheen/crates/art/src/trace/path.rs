@@ -185,16 +185,26 @@ fn walk(p: &Placed, camera: Camera, sample: &mut impl FnMut(V3)) {
             let middle = mul(add(lo, hi), 0.5);
             let mut best = 0.;
             let mut axis = origin;
+            let (mut xx, mut xy, mut yy) = (0., 0., 0.);
             for k in 0..3 {
                 let mut v = origin;
                 v[k] = (hi[k] - lo[k]) * 0.5;
                 let [x, y] = project(v);
+                xx += x * x;
+                xy += x * y;
+                yy += y * y;
                 if x * x + y * y > best {
                     axis = v;
                     best = x * x + y * y;
                 }
             }
-            line(sub(middle, axis), add(middle, axis), sample);
+            // Flat shapes have zero depth even when their faces cover many
+            // pixels. Use the smaller squared radius of the projected
+            // ellipsoid (the minor eigenvalue of the two screen axes).
+            let minor_sq = 0.5 * (xx + yy - (xx - yy).hypot(2. * xy));
+            if minor_sq <= 0.71 * 0.71 {
+                line(sub(middle, axis), add(middle, axis), sample);
+            }
         }
         _ => {}
     }
