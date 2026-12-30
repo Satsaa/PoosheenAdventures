@@ -154,6 +154,42 @@ function balanceSpans(f,n,across){
     }
     for(let j=first;j<first+count;j++)mask[start+j*across]=1
   }
+  // Rounding adjacent strips independently can split a shallow edge in
+  // the other direction. A convex projection has one run on BOTH axes.
+  // Reassign the same number of samples within the split run. Protect
+  // the last pixel of a strip and never cut through its interior.
+  for(let col=0;col<n;col++){
+    const start=col*across
+    let lo=n,hi=0,count=0,firstAnchor=n,lastAnchor=-1
+    for(let i=0,k=start;i<n;i++,k+=along){
+      if(!mask[k])continue
+      lo=Math.min(lo,i)
+      hi=i+1
+      count++
+      if(mask[k-across]===mask[k+across]){
+        firstAnchor=Math.min(firstAnchor,i)
+        lastAnchor=i
+      }
+    }
+    if(hi-lo<=count)continue
+    count=Math.max(count,lastAnchor-firstAnchor+1)
+    let first=-1,best=-1
+    for(let i=Math.max(lo,lastAnchor-count+1);i<=Math.min(hi-count,firstAnchor);i++){
+      let score=0
+      for(let j=i;j<i+count;j++){
+        const k=start+j*along
+        if(!mask[k]&&(!f[k]||!(mask[k-across]||mask[k+across]))){
+          score=-1
+          break
+        }
+        score+=f[k]
+      }
+      if(score>best+1e-6){first=i;best=score}
+    }
+    if(first>=0){
+      for(let i=lo;i<hi;i++)mask[start+i*along]=+(i>=first&&i<first+count)
+    }
+  }
   return mask
 }
 // Read the original mask throughout. Only trim a lone lateral overhang
