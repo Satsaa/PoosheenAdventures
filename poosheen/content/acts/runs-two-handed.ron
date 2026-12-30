@@ -1,0 +1,11 @@
+// Held close, out of the way of the horns.
+(
+    over: ["charge", "gore"],
+    layer: true,
+    fit: (needs: ["two-handed"], never: ["person"]),
+    tracks: [],
+    goals: [
+        (role: "hand", aim: Reach, on: "body", when: "side < 0", keys: [(0, (-0.36, 0.70, -0.38)), (0.6, (-0.32, 0.56, -0.62)), (2, (-0.32, 0.56, -0.62)), (2.3, (-0.36, 0.72, -0.30)), (3, (-0.36, 0.70, -0.38))]),
+        (role: "held", aim: Way, on: "body", keys: [(0, (0.70, 0.30, 0.60)), (0.6, (0.88, 0.20, 0.40)), (2, (0.88, 0.20, 0.40)), (2.3, (0.70, 0.40, 0.60)), (3, (0.70, 0.30, 0.60))]),
+    ],
+)

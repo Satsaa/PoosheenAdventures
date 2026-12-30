@@ -1,8 +1,10 @@
 //! Where the bones are at one drawing of a clip.
 
+use crate::solve::Posed;
 use crate::vec::{Mat, add, each, sub};
 use content::Model;
-use content::model::{Clip, Motion, Track, V3};
+use content::limb::Landing;
+use content::model::{Clip, Motion, Shape, Track, V3};
 use core_::geom::Dir8;
 use std::collections::HashMap;
 use std::f32::consts::TAU;
@@ -114,22 +116,14 @@ pub fn time(once: bool, drawings: u16, number: u16) -> f32 {
     }
 }
 
-fn value(track: &Track, once: bool, t: f32) -> V3 {
-    let mut out = [0.0; 3];
-    for w in &track.waves {
-        let s = libm::sinf(TAU * (f32::from(w.turns) * t + w.phase));
-        for i in 0..3 {
-            out[i] += w.amount[i] * s;
-        }
-    }
-    let (Some(&first), Some(&last)) = (track.keys.first(), track.keys.last()) else {
-        return out;
-    };
-    let next = track.keys.iter().position(|k| k.0 > t);
+/// What keys say at a time, eased between two of them.
+pub(crate) fn keyed(keys: &[(f32, V3)], once: bool, t: f32) -> Option<V3> {
+    let (&first, &last) = (keys.first()?, keys.last()?);
+    let next = keys.iter().position(|k| k.0 > t);
     let (a, b) = match next {
         Some(0) if once => (first, first),
         Some(0) => ((last.0 - 1.0, last.1), first),
-        Some(i) => (track.keys[i - 1], track.keys[i]),
+        Some(i) => (keys[i - 1], keys[i]),
         None if once => (last, last),
         None => (last, (first.0 + 1.0, first.1)),
     };
@@ -139,16 +133,75 @@ fn value(track: &Track, once: bool, t: f32) -> V3 {
         1.0
     };
     let s = s * s * (3.0 - 2.0 * s);
-    for i in 0..3 {
-        out[i] += a.1[i] + (b.1[i] - a.1[i]) * s;
-    }
-    out
+    Some(std::array::from_fn(|i| a.1[i] + (b.1[i] - a.1[i]) * s))
 }
 
-fn joints(model: &Model, clip: Option<(&Clip, f32, Camera)>, view: Dir8) -> Vec<Joint> {
-    // A model faces south; the other views are the model turned.
+fn value(track: &Track, once: bool, t: f32) -> V3 {
+    let mut out = [0.0; 3];
+    for w in &track.waves {
+        let s = libm::sinf(TAU * (f32::from(w.turns) * t + w.phase));
+        for i in 0..3 {
+            out[i] += w.amount[i] * s;
+        }
+    }
+    keyed(&track.keys, once, t).map_or(out, |v| add(out, v))
+}
+
+/// Where a bone is on its parent at some moment.
+pub(crate) struct Local {
+    /// The number of its parent. The root has none.
+    pub parent: Option<usize>,
+    at: V3,
+    cheat: Mat,
+    turn: Mat,
+    swell: V3,
+    tread: V3,
+    upright: bool,
+    ends: Option<f32>,
+}
+
+impl Local {
+    /// The joint on that of its parent, where so much of the ground's depth shows.
+    pub(crate) fn on(&self, parent: &Joint, facing: Mat, depth: f32) -> Joint {
+        let mut tread = parent.turn.times(self.tread);
+        tread[1] /= depth;
+        let hidden = parent.scale.iter().all(|s| *s < 0.02);
+        let from = if self.upright { facing } else { parent.turn };
+        Joint {
+            at: add(
+                add(parent.at, tread),
+                parent.turn.times(each(parent.scale, self.at)),
+            ),
+            turn: from.then(&self.cheat).then(&self.turn),
+            scale: (self.swell).map(|s| if hidden { 0.0 } else { (1.0 + s).max(0.0) }),
+            ends: self.ends,
+        }
+    }
+
+    /// How much farther it treads toward the viewer there than on ground seen in full.
+    pub(crate) fn more(&self, parent: &Joint, depth: f32) -> f32 {
+        let y = parent.turn.times(self.tread)[1];
+        y / depth - y
+    }
+}
+
+/// A model faces south; the other views are the model turned.
+pub(crate) fn facing(view: Dir8) -> Mat {
+    Mat::turn([0.0, 0.0, (view as i32 - Dir8::S as i32) as f32 * 45.0])
+}
+
+/// What the root is on.
+pub(crate) const fn ground(facing: Mat) -> Joint {
+    Joint {
+        at: [0.0; 3],
+        turn: facing,
+        scale: [1.0; 3],
+        ends: None,
+    }
+}
+
+fn locals(model: &Model, names: &Names<'_>, clip: Option<(&Clip, f32)>, view: Dir8) -> Vec<Local> {
     let eighths = view as i32 - Dir8::S as i32;
-    let facing = Mat::turn([0.0, 0.0, eighths as f32 * 45.0]);
     // How much of its cheat a bone uses: fully from the side, not at all from the front or behind. Half
     // turned away it goes the other way, so that one ear does not hide behind the head there either.
     let cheats = match eighths.abs() {
@@ -157,20 +210,18 @@ fn joints(model: &Model, clip: Option<(&Clip, f32, Camera)>, view: Dir8) -> Vec<
         3 => -0.6,
         _ => 0.0,
     } * -eighths.signum() as f32;
-    let names = Names::new(model);
-    let moved: Vec<(usize, &Track)> = clip.map_or_else(Vec::new, |(c, ..)| {
+    let moved: Vec<(usize, &Track)> = clip.map_or_else(Vec::new, |(c, _)| {
         // What moves a bone that is not there, such as a link's when nothing is linked, moves nothing.
         let tracks = c.tracks.iter().map(|k| (names.of(&k.bone), k));
         tracks.filter(|(i, k)| *i > 0 || k.bone == "root").collect()
     });
-    let mut out = Vec::with_capacity(model.bones.len() + 1);
-    for i in 0..=model.bones.len() {
+    let one = |i: usize| {
         let rest = i.checked_sub(1).map(|i| &model.bones[i]);
         let zero = [0.0; 3];
         let (mut at, mut turn, mut swell) =
             rest.map_or((zero, zero, zero), |b| (b.at, b.turn, b.swell));
         let mut tread = zero;
-        if let Some((clip, t, _)) = clip {
+        if let Some((clip, t)) = clip {
             for (_, track) in moved.iter().filter(|k| k.0 == i) {
                 let v = value(track, clip.once, t);
                 match track.of {
@@ -181,45 +232,150 @@ fn joints(model: &Model, clip: Option<(&Clip, f32, Camera)>, view: Dir8) -> Vec<
                 }
             }
         }
-        let parent = match rest {
-            None => Joint {
-                at: zero,
-                turn: facing,
-                scale: [1.0; 3],
-                ends: None,
-            },
-            Some(b) => out[b.parent.as_ref().map_or(0, |p| names.of(p)).min(i - 1)],
-        };
-        let mut tread = parent.turn.times(tread);
-        if let Some((.., camera)) = clip {
-            tread[1] /= camera.depth.max(0.1);
-        }
-        let hidden = parent.scale.iter().all(|s| *s < 0.02);
-        let from = if rest.is_some_and(|b| b.upright) {
-            facing
-        } else {
-            parent.turn
-        };
-        let cheat = Mat::turn([0.0, 0.0, cheats * rest.map_or(0.0, |b| b.cheat)]);
-        out.push(Joint {
-            at: add(
-                add(parent.at, tread),
-                parent.turn.times(each(parent.scale, at)),
-            ),
-            turn: from.then(&cheat).then(&Mat::turn(turn)),
-            scale: swell.map(|s| if hidden { 0.0 } else { (1.0 + s).max(0.0) }),
+        Local {
+            parent: rest.map(|b| b.parent.as_ref().map_or(0, |p| names.of(p)).min(i - 1)),
+            at,
+            cheat: Mat::turn([0.0, 0.0, cheats * rest.map_or(0.0, |b| b.cheat)]),
+            turn: Mat::turn(turn),
+            swell,
+            tread,
+            upright: rest.is_some_and(|b| b.upright),
             ends: rest.and_then(|b| b.ends),
-        });
+        }
+    };
+    (0..=model.bones.len()).map(one).collect()
+}
+
+/// Where all bones are. `lands` is whether what lies where something comes down is taken there.
+fn joints(
+    model: &Model,
+    clip: Option<(&Clip, f32, Camera)>,
+    view: Dir8,
+    lands: bool,
+) -> Vec<Joint> {
+    let names = Names::new(model);
+    let facing = facing(view);
+    let ground = ground(facing);
+    let chain = |locals: &[Local], depth: f32| {
+        let mut out: Vec<Joint> = Vec::with_capacity(locals.len());
+        for l in locals {
+            let parent = l.parent.map_or(ground, |p| out[p]);
+            out.push(l.on(&parent, facing, depth));
+        }
+        out
+    };
+    let own = locals(model, &names, clip.map(|(c, t, _)| (c, t)), view);
+    let Some((clip, t, camera)) = clip else {
+        return chain(&own, 1.0);
+    };
+    let depth = camera.depth.max(0.1);
+    if model.limbs.is_empty() && clip.goals.is_empty() {
+        return chain(&own, depth);
+    }
+    // Limbs are as long as they are on ground that is not foreshortened, so they are solved there.
+    let plain = chain(&own, 1.0);
+    let rest = chain(&locals(model, &names, None, view), 1.0);
+    let mut posed = Posed::new(&own, plain, &rest, facing, depth);
+    posed.solve(model, &names, clip, t);
+    let mut out = posed.done();
+    if lands {
+        land(model, &names, clip, view, camera, &mut out);
     }
     out
+}
+
+/// Takes what lies where something came down to that place, which is the same all through a clip.
+fn land(
+    model: &Model,
+    names: &Names<'_>,
+    clip: &Clip,
+    view: Dir8,
+    camera: Camera,
+    out: &mut [Joint],
+) {
+    let mut known: Vec<(&Landing, Option<V3>)> = Vec::new();
+    for (i, g) in clip.goals.iter().enumerate() {
+        let (Some(l), Some((_, made))) = (&g.lands, g.keys.first()) else {
+            continue;
+        };
+        // The last wish is the one that counts.
+        if clip.goals[i + 1..].iter().any(|o| o.lands.is_some() && o.bone == g.bone) {
+            continue;
+        }
+        let there = known.iter().find(|k| k.0 == l).map(|k| k.1);
+        let there = there.unwrap_or_else(|| {
+            let hits = model.clips.get(&l.clip).and_then(|c| {
+                let then = joints(model, Some((c, l.time, camera)), view, false);
+                let of: Vec<usize> = l.of.iter().map(|b| names.of(b)).collect();
+                lowest(model, names, &then, &of)
+            });
+            known.push((l, hits));
+            hits
+        });
+        let bone = names.of(&g.bone);
+        if let (Some(there), true) = (there, bone > 0) {
+            let made = add(out[0].at, facing(view).times(*made));
+            let mut by = sub(there, made);
+            // What is driven into the ground breaks it there, and not above.
+            by[2] = there[2] - out[0].at[2];
+            out[bone].at = add(out[bone].at, by);
+        }
+    }
+}
+
+/// The lowest place of what is on some bones or hangs on them. Of places about as low as each other, the middle. How high
+/// it is only counts below the ground.
+fn lowest(model: &Model, names: &Names<'_>, joints: &[Joint], of: &[usize]) -> Option<V3> {
+    const AS_LOW: f32 = 0.05;
+    let up = |b: &usize| {
+        let parent = b.checked_sub(1).map(|b| model.bones[b].parent.as_deref());
+        parent.map(|p| p.map_or(0, |p| names.of(p)))
+    };
+    let on = |b: usize| std::iter::successors(Some(b), up).any(|b| of.contains(&b));
+    // How low each comes, and where its middle is.
+    let mut all: Vec<(f32, V3)> = Vec::new();
+    for p in model.parts.iter().filter(|p| !model.skins[p.skin].is_mark()) {
+        let b = names.of(&p.bone);
+        let j = &joints[b];
+        if j.scale.iter().any(|s| *s < 0.02) || !on(b) {
+            continue;
+        }
+        let own = Mat::turn(p.turn);
+        for x in if p.mirror { vec![1.0, -1.0] } else { vec![1.0] } {
+            let place = |v: V3| {
+                let v = each(j.scale, [v[0] * x, v[1], v[2]]);
+                add(j.at, j.turn.times(v))
+            };
+            let mut push = |at: V3, deep: f32| all.push((at[2] - deep, at));
+            match p.shape {
+                Shape::Limb { to, from_r, to_r } | Shape::Bough { to, from_r, to_r, .. } => {
+                    push(place(p.at), from_r * j.scale[2]);
+                    if p.toward.is_none() {
+                        push(place(add(p.at, own.times(to))), to_r * j.scale[2]);
+                    }
+                }
+                shape => {
+                    let down = j.turn.flipped().times([0.0, 0.0, -1.0]);
+                    let down = each(j.scale, down);
+                    let down = own.flipped().times([down[0] * x, down[1], down[2]]);
+                    push(place(p.at), shape.reach(down));
+                }
+            }
+        }
+    }
+    let low = all.iter().map(|v| v.0).reduce(f32::min)?;
+    all.retain(|v| v.0 < low + AS_LOW);
+    let n = all.len() as f32;
+    let [x, y, _] = all.iter().fold([0.0; 3], |a, v| add(a, v.1)).map(|v| v / n);
+    Some([x, y, low.min(0.0)])
 }
 
 /// The joints at a time of a clip. They travel by whole pixels from where they rest: a drawing that moves
 /// as a whole is then the same drawing moved, and its lines do not crawl.
 pub fn pose(model: &Model, clip: &Clip, t: f32, view: Dir8, camera: Camera) -> Vec<Joint> {
     let camera = camera.upright();
-    let rest = joints(model, None, view);
-    let mut now = joints(model, Some((clip, t, camera)), view);
+    let rest = joints(model, None, view, false);
+    let mut now = joints(model, Some((clip, t, camera)), view, true);
     for (j, r) in now.iter_mut().zip(&rest) {
         let went = camera.flat(sub(j.at, r.at));
         // Halves go up, on both sides of 0: three steps of a pixel around it must not come out as 1, 2 and 0.
@@ -235,7 +391,7 @@ pub fn pose(model: &Model, clip: &Clip, t: f32, view: Dir8, camera: Camera) -> V
 
 /// The same between the drawings and not held to pixels: for what is not drawn in them. It faces south.
 pub fn free(model: &Model, clip: &Clip, t: f32, camera: Camera) -> Vec<Joint> {
-    joints(model, Some((clip, t, camera)), Dir8::S)
+    joints(model, Some((clip, t, camera)), Dir8::S, true)
 }
 
 /// The time of a clip, 0 to 1, so many seconds after it began. At the moment a drawing comes up it is the [`time`] of
@@ -251,7 +407,7 @@ pub fn moment(clip: &Clip, seconds: f64) -> f32 {
 }
 
 pub fn rest(model: &Model) -> Vec<Joint> {
-    joints(model, None, Dir8::S)
+    joints(model, None, Dir8::S, false)
 }
 
 #[cfg(test)]

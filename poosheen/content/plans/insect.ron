@@ -31,6 +31,9 @@
             (name: "knee{i}", role: "knee", times: "pairs", both: true, at: ("0.12 + fx * 0.46 * cos((54 - (i - 1) * 104 / max(1, pairs - 1)))", "0.13 - (i - 1) * 0.26 / max(1, pairs - 1) + fx * 0.46 * sin((54 - (i - 1) * 104 / max(1, pairs - 1)))", "bz + up"), follows: [("foot{i}", 0.4), ("body", 0.6)]),
             (name: "shin{i}", role: "shin", times: "pairs", both: true, at: ("0.12 + fx * 0.88 * cos((54 - (i - 1) * 104 / max(1, pairs - 1)))", "0.13 - (i - 1) * 0.26 / max(1, pairs - 1) + fx * 0.88 * sin((54 - (i - 1) * 104 / max(1, pairs - 1)))", "(bz + up) * 0.48"), follows: [("foot{i}", 0.8), ("body", 0.2)]),
         ],
+        limbs: [
+            (bones: ["hip{i}", "knee{i}", "shin{i}", "foot{i}"], times: "pairs", bends: (0, 0, 1)),
+        ],
         parts: [
             (bone: "foot{i}", times: "pairs", skin: "dark", shape: Limb(to: (0, 0, 0.1), from_r: "0.010 * stout", to_r: "0.026 * stout"), toward: "shin{i}"),
             (bone: "shin{i}", times: "pairs", skin: "dark", shape: Limb(to: (0, 0, 0.1), from_r: "0.027 * stout", to_r: "0.036 * stout"), toward: "knee{i}", join: Soft(0.01)),

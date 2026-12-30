@@ -318,6 +318,7 @@ impl<'a> Baker<'a> {
             bare: &bare,
             ground: self.model.ground,
             tufted: &tufted,
+            joints: &self.plan.joined(&solids, self.camera),
         }
         .lines();
 

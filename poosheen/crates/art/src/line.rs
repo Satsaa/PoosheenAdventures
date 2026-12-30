@@ -42,9 +42,35 @@ pub struct Scene<'a> {
     pub ground: bool,
     /// Solids whose folds are left to their grain.
     pub tufted: &'a [bool],
+    /// Solids that are one body.
+    pub joints: &'a [Joined],
+}
+
+/// Two solids that are one body: an arm and the shoulder it comes out of, a thigh and a shin. Around the place where they
+/// meet there is no line, and elsewhere only where one stands clear of the other, as where one solid does of itself.
+#[derive(Clone, Copy, Debug)]
+pub struct Joined {
+    pub solids: [usize; 2],
+    /// Where on the picture, in pixels, and how far around it.
+    pub at: [f32; 2],
+    pub around: f32,
+    /// Elsewhere than there the two have the lines of any two solids.
+    pub stub: bool,
 }
 
 impl Scene<'_> {
+    /// Whether two solids are one body, and whether they meet at this pixel.
+    fn joined(&self, a: usize, b: usize, x: i32, y: i32) -> (bool, bool) {
+        let own = |j: &&Joined| j.solids == [a, b] || j.solids == [b, a];
+        let mut all = self.joints.iter().filter(own).peekable();
+        let one = all.peek().is_some_and(|j| !j.stub);
+        let near = all.any(|j| {
+            let (dx, dy) = (x as f32 + 0.5 - j.at[0], y as f32 + 0.5 - j.at[1]);
+            dx * dx + dy * dy < j.around * j.around
+        });
+        (one, near)
+    }
+
     fn top(&self, x: i32, y: i32) -> Option<usize> {
         self.frame
             .index(x, y)
@@ -131,15 +157,19 @@ impl Scene<'_> {
                     let v = owner[a * n + b];
                     v > 0 || (v == 0 && a > b)
                 };
-                owns.then_some((there, a, qx, qy, gap))
+                let (one, near) = self.joined(a, b, x, y);
+                let line = match gap {
+                    _ if near && gap < CLEAR * 2.0 => return None,
+                    _ if gap > CLEAR => Line::Overlap,
+                    _ if !one => Line::Seam,
+                    _ if gap > FOLD => Line::Fold,
+                    _ => return None,
+                };
+                owns.then_some((there, a, qx, qy, line))
             })
             .min_by(|p, q| p.0.total_cmp(&q.0))
-            .map(|(_, solid, x, y, gap)| Drawn {
-                line: if gap > CLEAR {
-                    Line::Overlap
-                } else {
-                    Line::Seam
-                },
+            .map(|(_, solid, x, y, line)| Drawn {
+                line,
                 solid,
                 x,
                 y,
@@ -214,8 +244,11 @@ impl Scene<'_> {
                 }
                 if found.len() < 3 {
                     for k in found {
+                        let one = |d: &Drawn| {
+                            self.top[k].is_some_and(|b| self.joined(d.solid, usize::from(b), 0, 0).0)
+                        };
                         out[k] = match out[k] {
-                            Some(d) if ink => Some(Drawn {
+                            Some(d) if ink && !one(&d) => Some(Drawn {
                                 line: Line::Seam,
                                 ..d
                             }),

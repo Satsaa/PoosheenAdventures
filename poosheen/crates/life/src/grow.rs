@@ -150,6 +150,8 @@ pub fn grow(of: &Species, member: u64, content: &Content) -> Creature {
     }
 
     // How it moves.
+    body.fists();
+    body.scope.set("knees", f32::from(u8::from(body.kneed())));
     let layers = |clip: &str| -> Vec<&Act> {
         let key = Word::key(clip);
         acts.iter()
@@ -180,8 +182,10 @@ pub fn grow(of: &Species, member: u64, content: &Content) -> Creature {
         let mut c = Clips::new(body.joints.len());
         c.walk(&body, steps, walk);
         c.lay(&mut body, &gait.tracks, walk, For::Going);
+        c.want(&mut body, &gait.goals, walk);
         for a in layers("walk") {
             c.lay(&mut body, &a.tracks, walk, For::Going);
+            c.want(&mut body, &a.goals, walk);
         }
         clips.push(("walk".into(), c.finish(&body, walk)));
     }
@@ -196,8 +200,10 @@ pub fn grow(of: &Species, member: u64, content: &Content) -> Creature {
         };
         let mut c = Clips::new(body.joints.len());
         c.lay(&mut body, &a.tracks, shape, For::Going);
+        c.want(&mut body, &a.goals, shape);
         for a in layers(&clip.text) {
             c.lay(&mut body, &a.tracks, shape, For::Going);
+            c.want(&mut body, &a.goals, shape);
         }
         clips.push((clip.text.clone(), c.finish(&body, shape)));
     }
@@ -212,6 +218,21 @@ pub fn grow(of: &Species, member: u64, content: &Content) -> Creature {
         let seconds = [a.seconds.0, a.seconds.1, a.seconds.2];
         let frames = [a.frames.0, a.frames.1, a.frames.2];
         let names = ["windup", "attack", "recover"].map(|w| format!("{w}{end}"));
+        let own = Word::key(content.attacks.name(*r));
+        let is = |w: &Word| w.key == own || a.words.iter().any(|o| o.key == w.key);
+        let over = content.acts.iter().filter(|(.., l)| l.over.iter().any(is));
+        let over = over.filter(|(_, name, l)| {
+            let p = body.design.words.weigh(&l.fit);
+            species.fork("layer").fork(name).chance(p)
+        });
+        let over: Vec<(Ref<Act>, &Act)> = over.map(|(r, _, l)| (r, l)).collect();
+        seen.extend(over.iter().map(|(r, _)| Chosen::within(*r, &names[1])));
+        let start = |k: usize| match k {
+            0 => 0.0,
+            _ => k as f32 + 1.0 / f32::from(frames[k]),
+        };
+        let moments = names.iter().enumerate();
+        body.moments = moments.map(|(k, n)| (n.clone(), start(k), k as f32 + 1.0, frames[k])).collect();
         for (k, name) in names.iter().enumerate() {
             // The last drawing of one is not the first of the next: that would be a moment of standing still.
             let from = if k == 0 {
@@ -224,16 +245,25 @@ pub fn grow(of: &Species, member: u64, content: &Content) -> Creature {
                 seconds: seconds[k] * (1.0 + 0.18 * (rank - 1.0).max(0.0)),
                 frames: frames[k],
                 once: true,
-                sunk: false,
+                sunk: over.iter().any(|(_, l)| l.sunk),
                 from: k as f32 + from,
                 to: k as f32 + 1.0,
             };
             let mut c = Clips::new(body.joints.len());
             c.lay(&mut body, &a.tracks, shape, For::Fighting);
+            // Of two that want something of one hand the later has it.
             for l in layers("attack") {
                 c.lay(&mut body, &l.tracks, shape, For::Fighting);
+                c.want(&mut body, &l.goals, shape);
             }
-            clips.push((name.clone(), c.finish(&body, shape)));
+            c.want(&mut body, &a.goals, shape);
+            for (_, l) in &over {
+                c.lay(&mut body, &l.tracks, shape, For::Fighting);
+                c.want(&mut body, &l.goals, shape);
+            }
+            let mut clip = c.finish(&body, shape);
+            clip.loose = a.loose.iter().any(|w| body.design.words.has(w));
+            clips.push((name.clone(), clip));
         }
         let [windup, clip, recover] = names;
         seen.push(Chosen::within(*r, &clip));
@@ -403,6 +433,7 @@ fn shot<'a>(
         .filter(|(.., a)| a.clips.iter().any(|w| w.key == key))
     {
         c.lay(&mut body, &a.tracks, shape, For::Going);
+        c.want(&mut body, &a.goals, shape);
     }
     let clip = c.finish(&body, shape);
     body.model.clips.insert("idle".into(), clip);

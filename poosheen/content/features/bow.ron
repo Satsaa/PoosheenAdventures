@@ -5,6 +5,7 @@
     names: ["Bow"],
     sketch: (
         bones: [(name: "weapon", role: "held", turn: (0, 0, 0))],
+        grips: [(bone: "weapon", first: (-0.08, 0.05, 0))],
         parts: [
             (bone: "weapon", skin: "wood", shape: Limb(to: (0.10, 0, 0.17), from_r: 0.034, to_r: 0.028), at: (-0.08, 0.05, 0.05)),
             (bone: "weapon", skin: "wood", shape: Limb(to: (0.12, 0, 0.09), from_r: 0.028, to_r: 0.018), at: (0.02, 0.05, 0.22), join: Soft(0.02)),

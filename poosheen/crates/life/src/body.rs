@@ -3,6 +3,7 @@
 use crate::creature::Chosen;
 use crate::design::Design;
 use crate::horn::Horn;
+use crate::limbs::{Fist, Grip};
 use content::creature::{
     Above, Joined, MarkSketch, PartSketch, Plan, Sham, Side, Sketch, SkinSketch, Socket,
 };
@@ -46,9 +47,9 @@ pub(crate) struct Place<'p> {
     joint: Option<usize>,
     /// Where its joint is on that bone.
     at: V3,
-    scale: f32,
-    flip: bool,
-    side: f32,
+    pub(crate) scale: f32,
+    pub(crate) flip: bool,
+    pub(crate) side: f32,
     i: f32,
     n: f32,
     /// It is a body, and not something on one.
@@ -76,7 +77,7 @@ impl Place<'_> {
     }
 
     /// Whether there is nothing on a bone of this name, or no socket of it.
-    fn lacks(&self, name: &Name) -> bool {
+    pub(crate) fn lacks(&self, name: &Name) -> bool {
         self.gone.iter().any(|g| *g == name || g.fits(&name.text))
     }
 
@@ -94,6 +95,12 @@ pub struct Body<'a> {
     pub model: Model,
     /// As many as the model has bones.
     pub joints: Vec<Joint>,
+    /// Where hands go on what is held.
+    pub(crate) grips: Vec<Grip>,
+    /// Hands that are closed around something.
+    pub(crate) fists: Vec<Fist>,
+    /// The clips of an attack that is being worked out, by name, and which of its times each is.
+    pub(crate) moments: Vec<(String, f32, f32, u16)>,
     pub scope: Scope,
     pub lights: Vec<Light>,
     /// Names its features give it.
@@ -118,16 +125,16 @@ const SITS: f32 = 0.8;
 /// Out of sight, whatever a clip adds.
 pub const HIDDEN: f32 = -3.0;
 
-fn three(n: &[Num; 3], s: &Scope) -> V3 {
+pub(crate) fn three(n: &[Num; 3], s: &Scope) -> V3 {
     [n[0].of(s), n[1].of(s), n[2].of(s)]
 }
 
-fn times(v: V3, by: f32) -> V3 {
+pub(crate) fn times(v: V3, by: f32) -> V3 {
     v.map(|x| x * by)
 }
 
 /// Mirrored across x = 0: places, and turns.
-fn across(v: V3) -> V3 {
+pub(crate) fn across(v: V3) -> V3 {
     [-v[0], v[1], v[2]]
 }
 fn turned(v: V3) -> V3 {
@@ -148,6 +155,9 @@ impl<'a> Body<'a> {
                 ..Model::default()
             },
             joints: Vec::new(),
+            grips: Vec::new(),
+            fists: Vec::new(),
+            moments: Vec::new(),
             scope,
             lights: Vec::new(),
             names: Vec::new(),
@@ -358,7 +368,7 @@ impl<'a> Body<'a> {
     }
 
     /// The bone a sketch means by a name, on one side of it. None is the root.
-    fn find(&self, name: &Name, p: Place, side: f32) -> Option<usize> {
+    pub(crate) fn find(&self, name: &Name, p: Place, side: f32) -> Option<usize> {
         match name.text.as_str() {
             "" | "root" => return p.joint,
             "@" => return p.on,
@@ -380,12 +390,12 @@ impl<'a> Body<'a> {
         })
     }
 
-    fn name(&self, bone: Option<usize>) -> String {
+    pub(crate) fn name(&self, bone: Option<usize>) -> String {
         bone.map_or_else(|| "root".to_owned(), |b| self.model.bones[b].name.clone())
     }
 
     /// Sides on which something fixed to a bone is drawn.
-    fn sides(&self, bone: &Name, p: Place) -> &'static [f32] {
+    pub(crate) fn sides(&self, bone: &Name, p: Place) -> &'static [f32] {
         if matches!(bone.text.as_str(), "" | "root" | "@") || bone.text.starts_with('^') {
             return &[0.0];
         }
@@ -418,6 +428,7 @@ impl<'a> Body<'a> {
 
     fn drawing(&mut self, sketch: &'a Sketch, p: Place, path: &str, depth: usize) {
         self.bones(sketch, p);
+        self.limbs(sketch, p);
         for part in &sketch.parts {
             let ends = part.toward.iter().chain(&part.and);
             if ends.chain([&part.bone]).any(|b| p.lacks(b)) {
@@ -497,6 +508,11 @@ impl<'a> Body<'a> {
                         .role
                         .as_ref()
                         .map_or_else(|| Word::key(b.name.text.trim_end_matches('-')), |r| r.key);
+                    // The next in a row counts on from the one it hangs on, so that it can come after it.
+                    let after = parent.map(|q| &self.joints[q]).filter(|q| q.role == role);
+                    if let Some(q) = after.filter(|_| b.times.is_none()) {
+                        (own, of) = (q.i + 1.0, q.n.max(q.i + 1.0));
+                    }
                     for (on, share) in &b.follows {
                         follows.push((self.joints.len(), on, side, *share, self.scope.get(I)));
                     }

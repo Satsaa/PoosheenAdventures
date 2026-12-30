@@ -7,7 +7,7 @@
     adds: (
         skins: [("stave", (ramp: "wood", grain: Planks(0.07))), ("hoop", (ramp: "iron")), ("water", (ramp: "petal-blue", shine: 0.9, polish: 0.6)), ("drop", (ramp: "foam"))],
         bones: [
-            (name: "bucket", role: "bucket", at: (0, "wide * 0.42 + 0.14", "tall * 0.3"), swell: (-3, -3, -3)),
+            (name: "bucket", role: "bucket", at: (0, "wide * 0.42 + 0.06", "tall * 0.3"), swell: (-3, -3, -3)),
             (name: "drop", role: "drop", at: (0.2, "wide * 0.42 + 0.2", "tall * 0.3 + 0.1"), swell: (-3, -3, -3)),
         ],
         parts: [
@@ -20,12 +20,16 @@
         ],
     ),
     tracks: [
+        // What they had in hand is put away: both hands are needed here.
+        (role: "held", of: Swell, keys: [(0, (-3, -3, -3))]),
         (role: "bucket", of: Swell, keys: [(0, (3, 3, 3))]),
         (role: "bucket", of: Turn, waves: [(amount: (0, 5, 0))]),
         (role: "drop", of: Swell, keys: [(0, (0, 0, 0)), (0.22, (0, 0, 0)), (0.28, (3, 3, 3)), (0.55, (3, 3, 3)), (0.6, (0, 0, 0)), (1, (0, 0, 0))]),
         (role: "drop", of: Move, keys: [(0, (0, 0, 0)), (0.28, (0, 0, 0)), (0.36, (0.05, 0, 0.06)), (0.58, (0.1, 0, "0 - tall * 0.34")), (1, (0, 0, 0))]),
-        (role: "arm", of: Turn, keys: [(0, (56, 12, 0))], waves: [(amount: (3, 0, 0))]),
+        (role: "arm", of: Move, keys: [(0, (-0.04, 0.12, -0.02))]),
         (role: "body", of: Turn, keys: [(0, (8, 0, 0))], waves: [(amount: (0, 4, 0))]),
         (role: "head", of: Turn, keys: [(0, (-6, 0, 0)), (0.3, (-10, 0, 8)), (0.6, (0, 0, 0)), (1, (-6, 0, 0))]),
     ],
+    // A hand on either side of it.
+    goals: [(role: "arm", aim: Look, on: "bucket", keys: [(0, (0.19, -0.06, 0.02))])],
 )

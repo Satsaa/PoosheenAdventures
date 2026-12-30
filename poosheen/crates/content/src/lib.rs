@@ -26,6 +26,7 @@ mod holder;
 mod inside;
 pub mod item;
 pub mod kin;
+pub mod limb;
 pub mod magic;
 pub mod model;
 pub mod mood;

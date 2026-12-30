@@ -1,0 +1,11 @@
+// Whatever its hands and feet do, it looks at whom it means. Not where the head itself is what it strikes with.
+(
+    over: ["smash", "stomp", "slam", "hurl-boulder", "hurl-ice", "hurl-pillar", "hands-down", "hands-clap", "backhand", "pounding", "seize", "grab", "rake", "pinch", "leap", "cast", "swing", "hew", "stab", "bowshot", "bowshot-fire", "bowshot-ice", "flail", "trample", "charge", "pounce"],
+    fit: (needs: ["foe"], never: ["rooted", "folk"]),
+    layer: true,
+    tracks: [],
+    goals: [
+        (role: "neck", aim: Look, keys: [(0, (0, "wide * 0.5 + 1.6", "tall * 0.6"))], share: [(0, 0), (0.5, "0.15 + 0.45 * i / n"), (2.2, "0.15 + 0.45 * i / n"), (3, 0)]),
+        (role: "head", aim: Look, keys: [(0, (0, "wide * 0.5 + 1.6", "tall * 0.6"))], share: [(0, 0), (0.4, 0.75), (2.2, 0.75), (3, 0)]),
+    ],
+)

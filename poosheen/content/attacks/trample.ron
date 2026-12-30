@@ -9,6 +9,7 @@
     frames: (9, 6, 6),
     rests: 3,
     hurts: 3,
+    loose: ["dragon"],
     adds: (
         bones: [
             (name: "chunk{i}", role: "chunk", times: 8, at: ("wide * 0.30 * cos(i * 45 + 12)", "wide * 0.36 + 0.62 * wide * 0.30 * sin(i * 45 + 12)", 0.04), swell: (-3, -3, -3)),
@@ -37,5 +38,10 @@
         (role: "tail", of: Turn, keys: [(0, (0, 0, 0)), (1.05, (-18, 0, 0)), (1.4, (12, 0, 0)), (3, (0, 0, 0))], late: "0.05 * i"),
         (role: "wing", of: Turn, keys: [(0, (0, 0, 0)), (1.05, (0, -30, 0)), (1.4, (0, 14, 0)), (3, (0, 0, 0))]),
         (role: "root", of: Move, keys: [(1.34, (0, 0, 0)), (1.44, (0, 0, 0.06)), (1.56, (0, 0, 0)), (1.68, (0, 0, 0.03)), (1.78, (0, 0, 0))]),
+    ],
+    goals: [
+        // Where it comes down is where the ground breaks.
+        (role: "chunk", aim: Lands, on: "foot", keys: [(1.38, (0, "wide * 0.36", 0))], which: "abs(phase - 0.5 * (side < 0)) < 0.1"),
+        (role: "crack", aim: Lands, on: "foot", keys: [(1.38, (0, "wide * 0.36", 0))], which: "abs(phase - 0.5 * (side < 0)) < 0.1"),
     ],
 )

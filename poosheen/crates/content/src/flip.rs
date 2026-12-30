@@ -1,6 +1,7 @@
 //! The same model left for right, so that things of one kind do not all look the same way. Made before it is drawn, so
 //! light falls on it as on any other.
 
+use crate::limb::Limb;
 use crate::model::{Mark, Model, Motion, Part, V3};
 
 /// A place or a way.
@@ -31,6 +32,10 @@ impl Model {
         } in &mut model.marks
         {
             (*shape, *at, *turn) = (shape.across(), across(*at), turned(*turn));
+        }
+        model.limbs.iter_mut().for_each(Limb::mirror);
+        for g in model.clips.values_mut().flat_map(|c| &mut c.goals) {
+            g.mirror();
         }
         for t in model.clips.values_mut().flat_map(|c| &mut c.tracks) {
             let way = match t.of {

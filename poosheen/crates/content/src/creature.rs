@@ -52,6 +52,8 @@ pub struct Sketch {
     /// Own skins, by the name parts use.
     pub skins: Vec<(Word, SkinSketch)>,
     pub bones: Vec<BoneSketch>,
+    pub limbs: Vec<LimbSketch>,
+    pub grips: Vec<GripSketch>,
     pub parts: Vec<PartSketch>,
     pub marks: Vec<MarkSketch>,
     pub sockets: Vec<Socket>,
@@ -89,6 +91,38 @@ pub struct BoneSketch {
     /// Degrees it stays turned toward the viewer when seen from the side.
     #[serde(default)]
     pub cheat: f32,
+}
+
+/// Bones that keep their length however they are bent: see [`crate::limb::Limb`]. Where there is a left and a right one of
+/// its last bone, there is one on each side, as written on the left.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct LimbSketch {
+    pub bones: Vec<Name>,
+    pub bends: N3,
+    #[serde(default = "crate::limb::joint")]
+    pub opens: (f32, f32),
+    /// The bone that goes down when its end is out of reach, and how far at most.
+    #[serde(default)]
+    pub gives: Option<(Name, Num)>,
+    #[serde(default)]
+    pub times: Option<Num>,
+}
+
+/// Where hands go on something. What hangs on a hand is held there, and the other hand is at the `second` place in every
+/// clip that says nothing else. What hangs on none is held only when a clip says so, by the left hand at the first place
+/// and the right one at the second.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct GripSketch {
+    pub bone: Name,
+    #[serde(default)]
+    pub first: N3,
+    #[serde(default)]
+    pub second: Option<N3>,
+    /// The second hand slides from its place toward this one as far as it has to, to reach.
+    #[serde(default)]
+    pub to: Option<N3>,
 }
 
 #[derive(Deserialize, Debug, Clone)]
@@ -587,8 +621,9 @@ impl Kind for Detail {
         if self.on.is_empty() {
             out.push("a detail is on some zone".into());
         }
-        if !(s.dials.is_empty() && s.bones.is_empty() && s.sockets.is_empty()) {
-            out.push("a piece of a detail has no dials, bones or sockets of its own".into());
+        let limbs = !(s.limbs.is_empty() && s.grips.is_empty());
+        if limbs || !(s.dials.is_empty() && s.bones.is_empty() && s.sockets.is_empty()) {
+            out.push("a piece of a detail has no dials, bones, limbs or sockets of its own".into());
         }
         let fixed = s
             .parts
@@ -662,6 +697,45 @@ pub struct TrackSketch {
     pub when: Option<Num>,
 }
 
+/// Where all bones with a role should be, over what tracks do: see [`crate::limb::Goal`]. Numbers are worked out as in tracks,
+/// and what is written for the left is mirrored on the right.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct GoalSketch {
+    pub role: Word,
+    pub aim: Wish,
+    /// The role of the bone it is seen from, or that is held. The root when not said.
+    #[serde(default)]
+    pub on: Option<Word>,
+    /// Time, place or way.
+    #[serde(default)]
+    pub keys: Vec<(f32, N3)>,
+    /// Time, and how much of it, 0 to 1.
+    #[serde(default)]
+    pub share: Vec<(f32, Num)>,
+    #[serde(default)]
+    pub when: Option<Num>,
+    /// Of what comes down only the bones for which this is more than 0.
+    #[serde(default)]
+    pub which: Option<Num>,
+}
+
+/// The kinds of [`crate::limb::Aim`]. Where something is held is said by what is held: see [`GripSketch`].
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Wish {
+    Reach,
+    At,
+    Way,
+    Edge,
+    Hold,
+    Level,
+    /// It is where all the bones `on` come down at the time of the one key, which also has the place on the ground it was
+    /// made around: what flies up is where the hammer hits.
+    Lands,
+    /// Its front looks there. An arm that has its hand right on it points there with that.
+    Look,
+}
+
 #[derive(Deserialize, Debug, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct WaveSketch {
@@ -691,6 +765,9 @@ pub struct Gait {
     /// How high feet are lifted.
     #[serde(default)]
     pub lift: Num,
+    /// Degrees a foot tips on its way, at the end of a leg with joints: toes down as it leaves, up before it lands.
+    #[serde(default)]
+    pub rolls: Num,
     /// How fast it goes at `t` of a round, for those that go by leaps. Even when not said.
     #[serde(default)]
     pub pace: Option<Num>,
@@ -699,6 +776,8 @@ pub struct Gait {
     pub sunk: bool,
     #[serde(default)]
     pub tracks: Vec<TrackSketch>,
+    #[serde(default)]
+    pub goals: Vec<GoalSketch>,
 }
 impl Kind for Gait {
     const FOLDER: &'static str = "gaits";
@@ -739,7 +818,12 @@ impl Moves {
 pub struct Act {
     /// Clips it is, or lies over. `attack` lies over all attacks, in their time from 0 to 3, and `shot` over
     /// what they send flying.
+    #[serde(default)]
     pub clips: Vec<Word>,
+    /// Attacks a layer lies over, by their names or words, in the same time. What it wants of hands and weapons counts
+    /// more than what `attack` layers and the attacks themselves want. When it is `sunk`, so are they.
+    #[serde(default)]
+    pub over: Vec<Word>,
     #[serde(default)]
     pub fit: Fit,
     /// Laid over the clip rather than being it. Its weight is how likely.
@@ -758,11 +842,19 @@ pub struct Act {
     #[serde(default)]
     pub adds: Sketch,
     pub tracks: Vec<TrackSketch>,
+    #[serde(default)]
+    pub goals: Vec<GoalSketch>,
 }
 impl Kind for Act {
     const FOLDER: &'static str = "acts";
     fn problems(&self, out: &mut Vec<String>) {
         self.adds.problems(out);
+        if self.clips.is_empty() && self.over.is_empty() {
+            out.push("an act is a clip, or lies over something".into());
+        }
+        if !self.over.is_empty() && !(self.layer && self.adds.bones.is_empty()) {
+            out.push("what lies over single attacks is a layer and adds nothing".into());
+        }
     }
 }
 
@@ -797,6 +889,11 @@ pub struct Attack {
     #[serde(default)]
     pub shot: Option<Sketch>,
     pub tracks: Vec<TrackSketch>,
+    #[serde(default)]
+    pub goals: Vec<GoalSketch>,
+    /// For those with one of these words the joints of limbs are only where its tracks put them.
+    #[serde(default)]
+    pub loose: Vec<Word>,
 }
 impl Kind for Attack {
     const FOLDER: &'static str = "attacks";
@@ -1067,6 +1164,16 @@ impl Sketch {
             b.times.iter().chain(&b.phase).for_each(&mut *each);
             b.name.numbers().for_each(&mut *each);
         }
+        for l in &self.limbs {
+            l.bends.iter().chain(&l.times).for_each(&mut *each);
+            l.gives.iter().for_each(|g| each(&g.1));
+            let names = l.bones.iter().chain(l.gives.iter().map(|g| &g.0));
+            names.flat_map(Name::numbers).for_each(&mut *each);
+        }
+        for g in &self.grips {
+            let more = g.second.iter().chain(&g.to).flatten();
+            g.first.iter().chain(more).for_each(&mut *each);
+        }
         for p in &self.parts {
             p.at.iter().chain(&p.turn).for_each(&mut *each);
             (p.times.iter().chain(&p.when).chain(&p.horn)).for_each(&mut *each);
@@ -1111,6 +1218,9 @@ impl Sketch {
         let used = used.chain(self.marks.iter().map(|m| &m.bone));
         let used = used.chain(self.marks.iter().filter_map(|m| m.on.as_ref()));
         let used = used.chain(self.bones.iter().filter_map(|b| b.parent.as_ref()));
+        let limbs = self.limbs.iter();
+        let limbs = limbs.flat_map(|l| l.bones.iter().chain(l.gives.iter().map(|g| &g.0)));
+        let used = used.chain(limbs).chain(self.grips.iter().map(|g| &g.bone));
         for n in used.chain(self.sockets.iter().map(|s| &s.bone)) {
             if !ok(n) {
                 out.push(format!("no bone {}", n.text));

@@ -802,7 +802,7 @@ fn members_are_alike_and_not_the_same() {
 fn formulas_and_words_are_known() {
     let c = &*CONTENT;
     let given = [
-        "rank", "threat", "side", "i", "n", "hx", "hy", "hz", "tall", "wide", "phase", "stride",
+        "rank", "threat", "side", "i", "n", "hx", "hy", "hz", "tall", "wide", "phase", "stride", "knees",
         "t", "j", "m", "px", "who",
     ];
     let mut known: BTreeSet<String> = given.iter().map(|s| (*s).to_owned()).collect();

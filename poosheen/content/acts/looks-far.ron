@@ -1,0 +1,13 @@
+// Was there something? The eyes go first, then the head, and a neck comes after it. All of them look at one place.
+(
+    clips: ["idle"],
+    layer: true,
+    fit: (weight: 0.6, never: ["rooted", "folk"]),
+    tracks: [
+        (role: "eyes", of: Turn, keys: [(0.04, (0, 0, 0)), (0.10, (0, 0, -18)), (0.20, (0, 0, 0)), (0.34, (0, 0, 0)), (0.42, (0, 0, 18)), (0.52, (0, 0, 0))]),
+    ],
+    goals: [
+        (role: "neck", aim: Look, keys: [(0.10, (1.8, 3, "tall * 0.8")), (0.40, (1.8, 3, "tall * 0.8")), (0.56, (-1.8, 3, "tall * 0.7")), (0.72, (-1.8, 3, "tall * 0.7"))], share: [(0.08, 0), (0.24, "0.15 + 0.35 * i / n"), (0.66, "0.15 + 0.35 * i / n"), (0.88, 0)]),
+        (role: "head", aim: Look, keys: [(0.05, (1.8, 3, "tall * 0.8")), (0.34, (1.8, 3, "tall * 0.8")), (0.48, (-1.8, 3, "tall * 0.7")), (0.68, (-1.8, 3, "tall * 0.7"))], share: [(0.04, 0), (0.16, 0.9), (0.62, 0.9), (0.80, 0)]),
+    ],
+)
