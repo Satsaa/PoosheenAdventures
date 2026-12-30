@@ -15,12 +15,12 @@
             (name: "claw", parent: "body", both: true, at: ("hw * 0.42", 0.04, "-hh * 0.86")),
         ],
         parts: [
-            (bone: "claw", skin: "horn", shape: Limb(to: (0.01, 0.03, -0.09), from_r: 0.04, to_r: 0.03)),
-            (bone: "claw", skin: "horn", shape: Limb(to: (0.04, 0.06, -0.03), from_r: 0.028, to_r: 0.012), at: (0.01, 0.03, -0.08), mirror: true, join: Soft(0.01)),
+            (bone: "claw", skin: "horn", shape: Bough(bow: (0, -0.014, -0.002), to: (0.01, 0.03, -0.09), from_r: 0.04, to_r: 0.03)),
+            (bone: "claw", skin: "horn", shape: Bough(bow: (0.008, 0.007, 0.014), to: (0.04, 0.06, -0.03), from_r: 0.028, to_r: 0.012), at: (0.01, 0.03, -0.08), mirror: true, join: Soft(0.01)),
             (bone: "body", skin: "main", shape: Egg(("hw", "hd", "hh"))),
             // Thin below, with a long tail and talons that hang.
-            (bone: "body", when: "grim", skin: "main", shape: Limb(to: ("0.05", "-0.08", "-hh * 1.15"), from_r: "hw * 0.62", to_r: 0.02), at: (0, -0.03, "-hh * 0.45"), join: Soft(0.06)),
-            (bone: "claw", when: "grim", times: 3, skin: "horn", shape: Limb(to: ("0.035 * (i - 2)", 0.05, "-0.10"), from_r: 0.026, to_r: 0.005), at: (0.01, 0.03, -0.09)),
+            (bone: "body", when: "grim", skin: "main", shape: Bough(bow: (0.017, -0.043, 0), to: ("0.05", "-0.08", "-hh * 1.15"), from_r: "hw * 0.62", to_r: 0.02), at: (0, -0.03, "-hh * 0.45"), join: Soft(0.06)),
+            (bone: "claw", when: "grim", times: 3, skin: "horn", shape: Bough(bow: (0, 0.030, 0.009), to: ("0.035 * (i - 2)", 0.05, "-0.10"), from_r: 0.026, to_r: 0.005), at: (0.01, 0.03, -0.09)),
         ],
         sockets: [
             (name: "wing", both: true, bone: "body", at: (0, -0.06, "hh * 0.25"), takes: ["wings"], dims: ("hw", "hd", "hh")),

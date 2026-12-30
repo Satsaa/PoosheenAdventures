@@ -7,9 +7,9 @@
         dials: [("horns", (0.9, 1.2))],
         skins: [("black", (ramp: "soot")), ("reek", (ramp: "violet", sheds: Some("shade"))), ("edge", (ramp: "crimson", glow: 0.7))],
         parts: [
-            (skin: "black", shape: Limb(to: ("0.05 * horns", "-0.14 * horns", 0.02), from_r: 0.034, to_r: 0.038), join: Soft(0.02)),
-            (skin: "edge", shape: Limb(to: ("0.14 * horns", "-0.1 * horns", 0.02), from_r: 0.036, to_r: 0.004), at: ("0.05 * horns", "-0.14 * horns", 0.02), join: Soft(0.01)),
-            (skin: "edge", shape: Limb(to: ("-0.13 * horns", "-0.1 * horns", 0.02), from_r: 0.03, to_r: 0.004), at: ("0.04 * horns", "-0.12 * horns", 0.02), join: Soft(0.01)),
+            (skin: "black", shape: Bough(bow: (-0.021, 0.0, 0.012), to: ("0.05 * horns", "-0.14 * horns", 0.02), from_r: 0.034, to_r: 0.038), join: Soft(0.02)),
+            (skin: "edge", shape: Bough(bow: (0.043, 0.032, 0.009), to: ("0.14 * horns", "-0.1 * horns", 0.02), from_r: 0.036, to_r: 0.004), at: ("0.05 * horns", "-0.14 * horns", 0.02), join: Soft(0.01)),
+            (skin: "edge", shape: Bough(bow: (-0.036, 0.023, 0.009), to: ("-0.13 * horns", "-0.1 * horns", 0.02), from_r: 0.03, to_r: 0.004), at: ("0.04 * horns", "-0.12 * horns", 0.02), join: Soft(0.01)),
             (skin: "reek", shape: Ball(0.11), at: (0, "-0.17 * horns", 0.03)),
         ],
     ),

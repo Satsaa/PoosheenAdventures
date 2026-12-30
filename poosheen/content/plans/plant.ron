@@ -11,6 +11,7 @@
         dials: [("bulk", (0, 1)), ("tall", (0, 1)), ("head", (0, 1)), ("leaves", (3.6, 6.4))],
         lets: [
             ("leaves", "round(leaves)"),
+            ("blade", "0.36 + 0.10 * bulk"),
             ("sz", "0.16 + 0.12 * tall"),
             ("hw", "0.25 + 0.09 * head"),
             ("hd", "0.24 + 0.06 * head"),
@@ -24,12 +25,15 @@
             (name: "body", parent: "stem2", at: (-0.05, 0.10, "sz + hh * 0.75"), cheat: 35),
         ],
         parts: [
-            (bone: "leaf{i}", times: "leaves", skin: "leafy", shape: Blade(half: 0.12, length: "0.36 + 0.10 * bulk", thick: 0.028, bend: 0), turn: (90, 62, 0)),
+            (bone: "leaf{i}", times: "leaves", skin: "leafy", shape: Blade(half: 0.12, length: "blade", thick: 0.028, bend: -0.115), turn: (71, 0, 90)),
+            (bone: "leaf{i}", times: "leaves", when: "rank > 1", skin: "pale", shape: Bough(to: (0, -0.115, "blade"), bow: (0, 0.029, 0), from_r: 0.021, to_r: 0.006), at: (-0.009, 0, 0.026), turn: (71, 0, 90)),
             (bone: "bulb", skin: "main", shape: Egg(("0.15 + 0.05 * bulk", 0.14, 0.10))),
-            (bone: "stem", skin: "main", shape: Limb(to: (0.05, -0.05, "sz"), from_r: 0.085, to_r: 0.07), toward: "stem2", join: Soft(0.03)),
-            (bone: "stem2", skin: "main", shape: Limb(to: (-0.05, 0.08, "sz"), from_r: 0.07, to_r: 0.075), toward: "body", join: Soft(0.02)),
+            (bone: "stem", skin: "main", shape: Bough(bow: (-0.031, -0.017, 0), to: (0.05, -0.05, "sz"), from_r: 0.085, to_r: 0.07), toward: "stem2", join: Soft(0.03)),
+            (bone: "stem2", when: "rank > 1", skin: "leafy", shape: Egg((0.089, 0.093, 0.052)), turn: (-8, 13, 0)),
+            (bone: "stem2", when: "rank > 1", skin: "horn", shape: Bough(to: (0.078, 0.038, -0.074), bow: (0.019, 0.005, 0.017), from_r: 0.032, to_r: 0.005), at: (0.062, 0, 0), mirror: true),
+            (bone: "stem2", skin: "main", shape: Bough(bow: (0.043, 0.016, 0), to: (-0.05, 0.08, "sz"), from_r: 0.07, to_r: 0.075), toward: "body", join: Soft(0.02)),
         ],
-        skins: [("leafy", (like: "leaf", shine: 0.15))],
+        skins: [("leafy", (like: "leaf", shine: 0.15, grain: Folded(0.08)))],
         sockets: [
             (name: "crown", bone: "body", takes: ["corolla"], dims: ("hw", "hd", "hh")),
             (name: "bloom", bone: "body", takes: ["bloom"], dims: ("hw", "hd", "hh")),

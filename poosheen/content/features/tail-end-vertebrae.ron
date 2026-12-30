@@ -9,7 +9,7 @@
         parts: [
             (skin: "bare", shape: Limb(to: (0, "-0.24 * horns", 0.03), from_r: 0.03, to_r: 0.01)),
             (times: 4, skin: "bare", shape: Egg(("0.052 - 0.008 * i", 0.026, "0.046 - 0.006 * i")), at: (0, "-0.075 * i * horns", "0.008 * i")),
-            (times: 2, skin: "old", shape: Limb(to: ("0.1 * horns", "-0.05 * horns", 0.03), from_r: 0.022, to_r: 0.004), at: (0, "-0.09 * i * horns", 0.01), mirror: true),
+            (times: 2, skin: "old", shape: Bough(bow: (0.015, 0.019, 0.018), to: ("0.1 * horns", "-0.05 * horns", 0.03), from_r: 0.022, to_r: 0.004), at: (0, "-0.09 * i * horns", 0.01), mirror: true),
         ],
     ),
 )

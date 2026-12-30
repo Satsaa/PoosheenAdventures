@@ -9,7 +9,7 @@
         dials: [("horns", (0.9, 1.2))],
         skins: [("sheen", (ramp: "sun", glow: 0.8)), ("orb", (ramp: "magenta", glow: 1.0)), ("dust", (ramp: "magenta", sheds: Some("star-dust"))), ("sign", (ramp: "magenta", sheds: Some("runes")))],
         parts: [
-            (times: 6, skin: "sheen", shape: Limb(to: ("0.19 * horns * (cos(i * 40 - 210) - cos(i * 40 - 250))", 0, "0.19 * horns * (sin(i * 40 - 210) - sin(i * 40 - 250))"), from_r: "(0.012 + 0.008 * min(i - 1, 7 - i)) * horns", to_r: "(0.012 + 0.008 * min(i, 6 - i)) * horns"), at: ("0.19 * horns * cos(i * 40 - 250)", "-hy * 0.35", "hz * 0.75 + 0.19 * horns + 0.19 * horns * sin(i * 40 - 250)")),
+            (times: 6, skin: "sheen", shape: Bough(bow: ("0.19 * horns * (1 - cos(20)) * cos(i * 40 - 230)", 0, "0.19 * horns * (1 - cos(20)) * sin(i * 40 - 230)"), to: ("0.19 * horns * (cos(i * 40 - 210) - cos(i * 40 - 250))", 0, "0.19 * horns * (sin(i * 40 - 210) - sin(i * 40 - 250))"), from_r: "(0.012 + 0.008 * min(i - 1, 7 - i)) * horns", to_r: "(0.012 + 0.008 * min(i, 6 - i)) * horns"), at: ("0.19 * horns * cos(i * 40 - 250)", "-hy * 0.35", "hz * 0.75 + 0.19 * horns + 0.19 * horns * sin(i * 40 - 250)")),
             (skin: "orb", shape: Ball("0.042 * horns"), at: (0, "-hy * 0.35", "hz * 0.75 + 0.22 * horns")),
             (skin: "horn", horn: 1, shape: Bough(to: ("0.12 * horns", "-0.22 * horns", "0.1 * horns"), bow: ("0.045 * horns", "-0.02 * horns", "-0.04 * horns"), from_r: "0.042 * horns", to_r: "0.005 * horns"), at: ("hx * 0.7", "-hy * 0.3", "hz * 0.3"), mirror: true),
         ],

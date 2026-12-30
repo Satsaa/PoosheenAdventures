@@ -6,18 +6,29 @@
     sketch: (
         dials: [("wings", (0.9, 1.2))],
         lets: [("w", "0.92 * wings")],
+        skins: [("primary", (like: "dark", grain: Fur(0.043)))],
         bones: [
             (name: "wing", role: "wing"),
             (name: "wingtip", role: "wingtip", parent: "wing", at: ("w * 0.40", "-w * 0.06", "w * 0.30")),
         ],
         parts: [
-            (bone: "wingtip", times: 7, skin: "dark", shape: Blade(half: "w * 0.056", length: "w * (0.74 - 0.045 * i - 0.10 * (i % 3 < 1))", thick: 0.018, bend: 0), turn: (0, "62 + 15 * i", 0)),
-            (bone: "wingtip", times: 6, skin: "main", shape: Blade(half: "w * 0.052", length: "w * (0.40 - 0.02 * i)", thick: 0.020, bend: 0), at: (0, 0.018, 0.0), turn: (0, "66 + 17 * i", 0)),
-            (bone: "wing", times: 5, skin: "dark", shape: Blade(half: "w * 0.056", length: "w * (0.50 - 0.03 * i)", thick: 0.018, bend: 0), at: ("w * (0.40 - 0.075 * i)", "-w * 0.06", "w * (0.30 - 0.056 * i)"), turn: (0, "168 + 4 * i", 0)),
-            (bone: "wing", times: 5, skin: "main", shape: Blade(half: "w * 0.052", length: "w * 0.24", thick: 0.020, bend: 0), at: ("w * (0.40 - 0.075 * i)", "0.018 - w * 0.06", "w * (0.31 - 0.056 * i)"), turn: (0, "164 + 4 * i", 0)),
-            (bone: "wing", skin: "main", shape: Limb(to: ("w * 0.40", "-w * 0.06", "w * 0.30"), from_r: 0.052, to_r: 0.036), join: Soft(0.02)),
-            (bone: "wingtip", skin: "main", shape: Limb(to: ("w * 0.26", 0, "w * 0.05"), from_r: 0.036, to_r: 0.018)),
-            (bone: "wingtip", skin: "horn", times: 2, shape: Limb(to: ("0.03 * i", 0.05, 0.07), from_r: 0.022, to_r: 0.004), at: ("0.01 * i", 0.02, 0.02)),
+            (bone: "wingtip", times: 7, skin: "primary", shape: Blade(half: "w * 0.075", length: "w * (0.74 - 0.045 * i - 0.10 * (i % 3 < 1))", thick: 0.018, bend: "-w * (0.13 - 0.007 * i)"), turn: (0, "62 + 15 * i", 0)),
+            // Pale shafts sit in the curve of the outer vanes.
+            (bone: "wingtip", times: 7, skin: "pale", shape: Bough(to: (0, "-w * (0.13 - 0.007 * i) * 0.64", "w * (0.74 - 0.045 * i - 0.10 * (i % 3 < 1)) * 0.8"), bow: (0, "w * (0.13 - 0.007 * i) * 0.16", 0), from_r: 0.014, to_r: 0.004), at: (0, 0.017, 0), turn: (0, "62 + 15 * i", 0)),
+            (bone: "wingtip", times: 6, skin: "main", shape: Blade(half: "w * 0.058", length: "w * (0.40 - 0.02 * i)", thick: 0.020, bend: "-w * 0.037"), at: (0, 0.018, 0.0), turn: (0, "66 + 17 * i", 0)),
+            (bone: "wing", times: 5, skin: "primary", shape: Blade(half: "w * 0.075", length: "w * (0.50 - 0.03 * i)", thick: 0.018, bend: "-w * 0.082"), at: ("w * (0.40 - 0.075 * i)", "-w * 0.06", "w * (0.30 - 0.056 * i)"), turn: (0, "168 + 4 * i", 0)),
+            (bone: "wing", times: 5, skin: "main", shape: Blade(half: "w * 0.058", length: "w * 0.24", thick: 0.020, bend: "-w * 0.026"), at: ("w * (0.40 - 0.075 * i)", "0.018 - w * 0.06", "w * (0.31 - 0.056 * i)"), turn: (0, "164 + 4 * i", 0)),
+            (bone: "wing", skin: "main", shape: Bough(bow: (-0.02, 0.025, 0.028), to: ("w * 0.40", "-w * 0.06", "w * 0.30"), from_r: 0.052, to_r: 0.036), join: Soft(0.02)),
+            (bone: "wingtip", skin: "main", shape: Bough(bow: (0, 0.012, 0.026), to: ("w * 0.26", 0, "w * 0.05"), from_r: 0.036, to_r: 0.018)),
+            (bone: "wingtip", skin: "horn", times: 2, shape: Bough(bow: (-0.012, 0.016, 0.013), to: ("0.03 * i", 0.05, 0.07), from_r: 0.022, to_r: 0.004), at: ("0.01 * i", 0.02, 0.02)),
+        ],
+        marks: [
+            // A small pale spot at the end of each shaft, visible on either face.
+            (bone: "wingtip", times: 7, skin: "pale", shape: Egg(("w * 0.023", 0.041, "w * 0.046")),
+                at: ("w * (0.74 - 0.045 * i - 0.10 * (i % 3 < 1)) * 0.8 * sin(62 + 15 * i)",
+                     "-w * (0.13 - 0.007 * i) * 0.64",
+                     "w * (0.74 - 0.045 * i - 0.10 * (i % 3 < 1)) * 0.8 * cos(62 + 15 * i)"),
+                turn: (0, "62 + 15 * i", 0)),
         ],
     ),
 )

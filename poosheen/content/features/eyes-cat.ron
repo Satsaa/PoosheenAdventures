@@ -6,7 +6,7 @@
     names: ["Cat-eyed"],
     sketch: (
         dials: [("eyes", (0.95, 1.1))],
-        lets: [("ex", "hx * 0.42"), ("ez", "hz * 0.08"), ("ey", "on(ex, ez, hx, hy, hz) - 0.01")],
+        lets: [("ex", "hx * 0.57"), ("ez", "hz * 0.08"), ("ey", "on(ex, ez, hx, hy, hz) - 0.01")],
         marks: [
             (on: "@", skin: "glare", shape: Egg(("min(hx * 0.21, hz * 0.26) * eyes", 0.03, "min(hx * 0.21, hz * 0.26) * eyes")), at: ("ex", "ey", "ez"), mirror: true, keep: true, look: (Cat, "eye")),
         ],

@@ -5,6 +5,9 @@
     names: ["Long-billed"],
     sketch: (
         dials: [("snout", (0.8, 1.4))],
-        parts: [(bone: "@", skin: "horn", shape: Limb(to: (0, "0.30 * snout", "-0.12"), from_r: "hx * 0.30", to_r: 0.016), at: (0, "hy * 0.72", "-hz * 0.12"))],
+        parts: [
+            (bone: "@", skin: "horn", shape: Bough(to: (0, "0.30 * snout", -0.12), bow: (0, 0.015, 0.037), from_r: "hx * 0.30", to_r: 0.008), at: (0, "hy * 0.72", "-hz * 0.12")),
+            (bone: "@", skin: "dark", shape: Bough(to: (0, "0.245 * snout", -0.066), bow: (0, 0.006, 0.013), from_r: "hx * 0.21", to_r: 0.006), at: (0, "hy * 0.72", "-hz * 0.32")),
+        ],
     ),
 )

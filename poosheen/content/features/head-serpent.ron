@@ -5,6 +5,10 @@
         dials: [("head", (0.9, 1.15))],
         lets: [("hw", "0.23 * head"), ("hd", "0.24 * head"), ("hh", "0.20 * head")],
         parts: [(bone: "@", skin: "main", shape: Egg(("hw", "hd", "hh")), join: Soft(0.03))],
+        marks: [
+            (bone: "@", times: 3, skin: "dark", shape: Egg(("hw * (0.31 - 0.04 * i)", "hd * 0.15", "hh * 0.35")), at: (0, "hd * (0.58 - 0.34 * i)", "hh * 0.92")),
+            (bone: "@", skin: "pale", shape: Egg(("hw", "hd", "hh * 0.63")), at: (0, "hd * 0.22", "-hh * 0.97")),
+        ],
         sockets: [
             (name: "muzzle", bone: "@", takes: ["muzzle"], dims: ("hw", "hd", "hh")),
             (name: "eyes", bone: "@", takes: ["eyes"], dims: ("hw", "hd", "hh")),

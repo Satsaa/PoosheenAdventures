@@ -5,9 +5,11 @@
         dials: [("horns", (0.8, 1.4))],
         bones: [(name: "ear", both: true, at: ("hx * 0.38", "hy * 0.3", "hz * 0.75"))],
         parts: [
-            (bone: "ear", skin: "dark", shape: Limb(to: (0.08, 0.04, "0.16 * horns"), from_r: 0.026, to_r: 0.022)),
-            (bone: "ear", skin: "dark", shape: Limb(to: (0.09, 0.05, "0.03 * horns"), from_r: 0.022, to_r: 0.02), at: (0.08, 0.04, "0.16 * horns"), join: Soft(0.01)),
+            (bone: "ear", skin: "dark", shape: Bough(bow: (-0.017, -0.007, "0.013 * horns"), to: (0.08, 0.04, "0.16 * horns"), from_r: 0.026, to_r: 0.022)),
+            (bone: "ear", skin: "dark", shape: Bough(bow: (-0.001, 0.008, "0.017 * horns"), to: (0.09, 0.05, "0.03 * horns"), from_r: 0.022, to_r: 0.02), at: (0.08, 0.04, "0.16 * horns"), join: Soft(0.01)),
             (bone: "ear", skin: "accent", shape: Ball(0.042), at: (0.18, 0.09, "0.19 * horns")),
+            (bone: "ear", when: "rank > 1", skin: "pale", shape: Egg((0.031, 0.031, 0.018)), at: (0.08, 0.04, "0.16 * horns"), turn: (-18, 46, 0)),
+            (bone: "ear", when: "rank > 1", skin: "dark", shape: Egg((0.028, 0.032, 0.020)), at: (0.16, 0.078, "0.19 * horns"), turn: (0, 76, 25)),
         ],
     ),
 )

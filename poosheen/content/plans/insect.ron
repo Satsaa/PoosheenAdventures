@@ -7,6 +7,7 @@
     gaits: [("scuttle", 1)],
     size: (0.9, 1.05),
     sketch: (
+        skins: [("chitin", (like: "dark", grain: Facets(0.048), shine: 0.30))],
         dials: [("bulk", (0, 1)), ("legs", (0.07, 0.24)), ("head", (0, 1)), ("pairs", (1.6, 4.4)), ("reach", (0, 1)), ("lean", (0, 1)), ("stout", (0.9, 1.1))],
         lets: [
             ("pairs", "min(4, max(2, round(pairs)))"),
@@ -35,12 +36,15 @@
             (bones: ["hip{i}", "knee{i}", "shin{i}", "foot{i}"], times: "pairs", bends: (0, 0, 1)),
         ],
         parts: [
-            (bone: "foot{i}", times: "pairs", skin: "dark", shape: Limb(to: (0, 0, 0.1), from_r: "0.010 * stout", to_r: "0.026 * stout"), toward: "shin{i}"),
-            (bone: "shin{i}", times: "pairs", skin: "dark", shape: Limb(to: (0, 0, 0.1), from_r: "0.027 * stout", to_r: "0.036 * stout"), toward: "knee{i}", join: Soft(0.01)),
-            (bone: "knee{i}", times: "pairs", skin: "dark", shape: Limb(to: (0, 0, 0.1), from_r: "0.036 * stout", to_r: "0.050 * stout"), toward: "hip{i}", join: Soft(0.02)),
+            (bone: "foot{i}", times: "pairs", skin: "chitin", shape: Bough(bow: ("0.039 * stout", "0.017 * (2 * (i % 2) - 1)", 0), to: (0, 0, 0.1), from_r: "0.010 * stout", to_r: "0.026 * stout"), toward: "shin{i}"),
+            (bone: "shin{i}", times: "pairs", skin: "chitin", shape: Bough(bow: ("0.025 * stout", "0.018 * (2 * (i % 2) - 1)", 0.021), to: (0, 0, 0.1), from_r: "0.027 * stout", to_r: "0.036 * stout"), toward: "knee{i}", join: Soft(0.01)),
+            (bone: "knee{i}", times: "pairs", skin: "chitin", shape: Bough(bow: (-0.015, 0.004, "0.040 * stout"), to: (0, 0, 0.1), from_r: "0.036 * stout", to_r: "0.050 * stout"), toward: "hip{i}", join: Soft(0.02)),
+            // The hard cap turns with the knee. The narrow shin fits into a second socket.
+            (bone: "knee{i}", when: "rank > 1", times: "pairs", skin: "main", shape: Egg(("0.053 * stout", "0.048 * stout", "0.043 * stout")), at: (0.006, 0.004, 0.004)),
+            (bone: "shin{i}", when: "rank > 1", times: "pairs", skin: "accent", shape: Egg(("0.042 * stout", "0.041 * stout", "0.047 * stout"))),
             // Great ones have spurs on their knees and shins.
-            (bone: "knee{i}", when: "rank > 1", times: "pairs", skin: "horn", shape: Limb(to: ("0.03 * side", 0, 0.11), from_r: "0.030 * stout", to_r: 0.004)),
-            (bone: "shin{i}", when: "rank > 1", times: "pairs", skin: "horn", shape: Limb(to: ("0.06 * side", 0, 0.045), from_r: "0.022 * stout", to_r: 0.004)),
+            (bone: "knee{i}", when: "rank > 1", times: "pairs", skin: "horn", shape: Bough(bow: (0.022, 0.005, -0.008), to: (0.03, -0.022, 0.11), from_r: "0.030 * stout", to_r: 0.004)),
+            (bone: "shin{i}", when: "rank > 1", times: "pairs", skin: "horn", shape: Bough(bow: (0.013, -0.007, -0.010), to: ("0.075 * stout", -0.015, 0.061), from_r: "0.022 * stout", to_r: 0.004)),
             (bone: "body", skin: "main", shape: Egg((0.17, 0.19, 0.13))),
             (bone: "abdomen", skin: "main", shape: Egg(("aw", "al", "ah"))),
             (bone: "body", skin: "main", shape: Limb(to: (0, 0.1, 0), from_r: 0.085, to_r: "hh * 0.55"), at: (0, 0.08, 0), toward: "head", join: Soft(0.03)),

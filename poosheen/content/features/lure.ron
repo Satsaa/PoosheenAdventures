@@ -8,8 +8,9 @@
     sketch: (
         bones: [(name: "ear", at: (0, "hy * 0.4", "hz * 0.8")), (name: "lamp", role: "ear", parent: "ear", at: (0, 0.20, 0.20))],
         parts: [
-            (bone: "ear", skin: "dark", shape: Limb(to: (0, 0.03, 0.18), from_r: 0.03, to_r: 0.024)),
-            (bone: "ear", skin: "dark", shape: Limb(to: (0, 0.17, 0.02), from_r: 0.024, to_r: 0.018), at: (0, 0.03, 0.18), join: Soft(0.01)),
+            (bone: "ear", skin: "dark", shape: Bough(bow: (0.015, -0.025, 0.010), to: (0, 0.03, 0.18), from_r: 0.03, to_r: 0.024)),
+            (bone: "ear", skin: "dark", shape: Bough(bow: (0, 0.006, 0.042), to: (0, 0.17, 0.02), from_r: 0.024, to_r: 0.018), at: (0, 0.03, 0.18), join: Soft(0.01)),
+            (bone: "lamp", when: "rank > 1", skin: "accent", shape: Ring(r: 0.058, tube: 0.016), at: (0, -0.023, 0.031), turn: (26, 0, 0)),
             (bone: "lamp", skin: "glow", shape: Ball(0.07)),
         ],
         skins: [("glow", (like: "iris", glow: 1.0))],

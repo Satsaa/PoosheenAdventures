@@ -44,7 +44,7 @@
         parts: [
             (bone: "hind", skin: "main", shape: Limb(to: (0, 0, 0.1), from_r: "lr * 0.72", to_r: "lr * 0.72"), toward: "hock"),
             (bone: "hind", skin: "main", shape: Egg(("lr * 1.25", "lr * 1.6", 0.045)), at: (0, 0.03, 0), join: Soft(0.02)),
-            (bone: "hind", times: 3, skin: "horn", shape: Limb(to: ("0.020 * (i - 2)", 0.085, -0.025), from_r: 0.028, to_r: 0.005), at: ("lr * 0.75 * (i - 2)", "lr * 1.35", 0.005)),
+            (bone: "hind", times: 3, skin: "horn", shape: Bough(bow: (0, 0.007, 0.018), to: ("0.020 * (i - 2)", 0.085, -0.025), from_r: 0.028, to_r: 0.005), at: ("lr * 0.75 * (i - 2)", "lr * 1.35", 0.005)),
             (bone: "hock", skin: "main", shape: Limb(to: (0, 0, 0.1), from_r: "lr * 0.78", to_r: "lr * 1.25"), toward: "stifle", join: Soft(0.02)),
             (bone: "stifle", skin: "main", shape: Limb(to: (0, 0, 0.1), from_r: "lr * 1.45", to_r: "lr * 1.9"), toward: "hip", join: Soft(0.03)),
             (bone: "body", skin: "main", shape: Egg(("bw * 0.94", "bl", "bh * 0.90"))),
@@ -53,19 +53,19 @@
             (bone: "elbow", skin: "main", shape: Limb(to: (0, 0, 0.1), from_r: "lr * 0.98", to_r: "lr * 1.45"), toward: "shoulder", join: Soft(0.02)),
             (bone: "fore", skin: "main", shape: Limb(to: (0, 0, 0.1), from_r: "lr * 0.82", to_r: "lr * 0.98"), toward: "elbow", join: Soft(0.02)),
             (bone: "fore", skin: "main", shape: Egg(("lr * 1.3", "lr * 1.6", 0.048)), at: (0, 0.03, 0), join: Soft(0.02)),
-            (bone: "fore", times: 4, skin: "horn", shape: Limb(to: ("0.020 * (i - 2.5)", 0.09, -0.025), from_r: 0.028, to_r: 0.005), at: ("lr * 0.62 * (i - 2.5)", "lr * 1.35", 0.005)),
+            (bone: "fore", times: 4, skin: "horn", shape: Bough(bow: (0, 0.007, 0.019), to: ("0.020 * (i - 2.5)", 0.09, -0.025), from_r: 0.028, to_r: 0.005), at: ("lr * 0.62 * (i - 2.5)", "lr * 1.35", 0.005)),
             // The neck: wide at the shoulders, thin below the skull.
             (bone: "neck0", skin: "main", shape: Limb(to: (0, 0, 0.1), from_r: "nr * 1.5", to_r: "nr * 1.18"), toward: "neck1", join: Soft(0.06)),
             (bone: "neck{i}", times: "nk - 1", skin: "main", shape: Limb(to: (0, 0, 0.1), from_r: "nr * (1.18 - 0.42 * (i - 1) / nk)", to_r: "nr * (1.18 - 0.42 * i / nk)"), toward: "neck{i+1}", join: Soft(0.02)),
             (bone: "neck{nk}", skin: "main", shape: Limb(to: (0, 0, 0.1), from_r: "nr * 0.80", to_r: "nr * 0.84"), toward: "head", join: Soft(0.02)),
-            (bone: "neck{i}", times: "nk", skin: "horn", shape: Limb(to: (0, -0.10, 0.045), from_r: 0.036, to_r: 0.005), at: (0, "-nr * (1.02 - 0.42 * i / nk)", 0.03)),
+            (bone: "neck{i}", times: "nk", skin: "horn", shape: Bough(bow: (0, 0.008, 0.023), to: (0, -0.10, 0.045), from_r: 0.036, to_r: 0.005), at: (0, "-nr * (1.02 - 0.42 * i / nk)", 0.03)),
             // Plates down the throat and the chest.
             (bone: "neck{i}", times: "nk", skin: "pale", shape: Egg(("nr * (0.74 - 0.24 * i / nk)", "nr * 0.40", "gap * 0.50")), at: (0, "nr * (0.86 - 0.38 * i / nk)", -0.01)),
             (bone: "body", times: 3, skin: "pale", shape: Egg(("bw * (0.72 - 0.06 * i)", 0.055, "bh * 0.30")), at: (0, "bl * (1.02 - 0.05 * i * i)", "bh * (0.34 - 0.40 * (i - 1))")),
-            (bone: "body", times: 6, skin: "horn", shape: Limb(to: (0, -0.09, "0.13 - 0.012 * abs(i - 3)"), from_r: 0.044, to_r: 0.006), at: (0, "bl * (0.86 - 0.30 * i)", "bh * (1.12 - 0.05 * (i - 1.5) * (i - 1.5) * 0.5)")),
+            (bone: "body", times: 6, skin: "horn", shape: Bough(bow: (0, 0.019, 0.018), to: (0, -0.09, "0.13 - 0.012 * abs(i - 3)"), from_r: 0.044, to_r: 0.006), at: (0, "bl * (0.86 - 0.30 * i)", "bh * (1.12 - 0.05 * (i - 1.5) * (i - 1.5) * 0.5)")),
             (bone: "tail0", skin: "main", shape: Limb(to: (0, 0, 0.1), from_r: "bw * 0.66", to_r: "bw * 0.52"), toward: "tail1", join: Soft(0.06)),
             (bone: "tail{i}", times: "tn - 1", skin: "main", shape: Limb(to: (0, 0, 0.1), from_r: "bw * 0.52 * (1.06 - 0.86 * (i - 1) / tn)", to_r: "bw * 0.52 * (1.06 - 0.86 * i / tn)"), toward: "tail{i+1}", join: Soft(0.02)),
-            (bone: "tail{i}", times: "tn - 1", skin: "horn", shape: Limb(to: (0, -0.07, "0.085 * (1 - 0.5 * i / tn)"), from_r: 0.032, to_r: 0.005), at: (0, 0, "bw * 0.44 * (1.06 - 0.86 * i / tn)")),
+            (bone: "tail{i}", times: "tn - 1", skin: "horn", shape: Bough(bow: (0, 0.010, 0.016), to: (0, -0.07, "0.085 * (1 - 0.5 * i / tn)"), from_r: 0.032, to_r: 0.005), at: (0, 0, "bw * 0.44 * (1.06 - 0.86 * i / tn)")),
         ],
         // What it would not be itself without is always there: poor ones have less of all else.
         sockets: [

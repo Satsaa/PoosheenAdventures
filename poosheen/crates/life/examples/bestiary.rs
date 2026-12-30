@@ -15,6 +15,8 @@
 //! from a hand to what it should hold; `--with features/maul,attacks/smash` asks for those), `numbers` (how well they hold),
 //! `prints` (a number for each creature and each thing that is another one as soon as any pose or drawing of it is: what a
 //! change that should not be seen has to leave as it was),
+//! `filter` (two rows of the same walk, point vs bilinear relief, with brightness reversals),
+//! `turn` (one strip per direction, centred on the head, with `--many` pixels per cell and `--with` as below),
 //! `compare` (`--with name:plan:rank:number:folder/feature,...`, which `views` knows as well: each one's head enlarged and the whole of it, named
 //! after `--name`; `reel` knows them too: its walk, how it stands and that attack, each drawing in a cell of its own, as it
 //! was with the content of `--before` above and as it is below, over ground that passes; `--clip act:sweep` draws that act of it, and `name:model:poosheen:0.5:lantern` is a model made
@@ -255,6 +257,7 @@ fn entry(of: &str, content: &Content) -> (&'static str, u16) {
     match folder {
         "attacks" => among(&content.attacks, name),
         "coats" => among(&content.coats, name),
+        "hides" => among(&content.hides, name),
         "features" => among(&content.features, name),
         "kits" => among(&content.kits, name),
         "showdowns" => among(&content.showdowns, name),
@@ -372,6 +375,152 @@ fn main() {
                     .collect();
                 sheet.row(row, l.1);
             }
+        }
+        "filter" => {
+            // Same material and pose in each pair. A brief brightness reversal
+            // on a solid pixel is a proxy for shimmer, not motion compensation.
+            for asked in &a.with {
+                let (m, matched, _) = one(asked, &a, &content, false);
+                let name = asked.split(':').next().unwrap();
+                eprintln!(
+                    "{name} matched={matched}, grains {:?}",
+                    m.model
+                        .skins
+                        .iter()
+                        .filter_map(|s| s.grain)
+                        .collect::<Vec<_>>()
+                );
+                let clip = a.clip.as_deref().unwrap_or("walk");
+                let baker = || Baker::new(&m.model, a.px).paced(2.0);
+                let mut stats = Vec::new();
+                let mut both = None;
+                let mut reference = Vec::new();
+                for (i, b) in [baker(), baker().filtered()].into_iter().enumerate() {
+                    let start = std::time::Instant::now();
+                    let frames = b.strip(clip, Dir8::SE);
+                    let ms = start.elapsed().as_millis();
+                    let (w, h, n) = (frames[0].w as usize, frames[0].h as usize, frames.len());
+                    let c =
+                        both.get_or_insert_with(|| Canvas::new(w * n, h * 2, [0.14, 0.135, 0.22]));
+                    for (f, bmp) in frames.iter().enumerate() {
+                        assert_eq!((bmp.w as usize, bmp.h as usize), (w, h));
+                        c.put(
+                            bmp,
+                            (f * w) as i32 + bmp.pivot.x,
+                            (i * h) as i32 + bmp.pivot.y,
+                            &palette,
+                            &Sky::DAY,
+                            &[],
+                        );
+                    }
+                    let (mut jumps, mut eligible) = (0, 0);
+                    for f in 1..n - 1 {
+                        for p in 0..w * h {
+                            let t = frames[f].texels[p];
+                            if t.cover != art::Cover::Full
+                                || [f - 1, f + 1].iter().any(|&j| {
+                                    let other = frames[j].texels[p];
+                                    other.cover != t.cover || other.ramp != t.ramp
+                                })
+                            {
+                                continue;
+                            }
+                            eligible += 1;
+                            let light = |j| {
+                                let [r, g, b] = c.pixels[(i * h + p / w) * c.w + j * w + p % w];
+                                0.213 * r + 0.715 * g + 0.072 * b
+                            };
+                            let here = light(f);
+                            let (a, b) = (here - light(f - 1), here - light(f + 1));
+                            if a * b > 0.0 && a.abs().min(b.abs()) >= 0.08 {
+                                jumps += 1;
+                            }
+                        }
+                    }
+                    let ids = frames
+                        .iter()
+                        .flat_map(|b| b.texels.iter().map(|t| (t.ramp, t.cover)))
+                        .collect::<Vec<_>>();
+                    if i == 0 {
+                        reference = ids;
+                    } else {
+                        assert!(reference == ids, "changed material or coverage");
+                    }
+                    stats.push((jumps, eligible, ms));
+                    if i == 1 {
+                        println!(
+                            "FILTER {name} {w} {h} {n} {} {} {} {} {} {}",
+                            m.model.clips[clip].seconds,
+                            stats[0].0,
+                            jumps,
+                            eligible,
+                            stats[0].2,
+                            ms
+                        );
+                        save(c, a.times, &a.out.join(format!("{name}.png")));
+                    }
+                }
+            }
+            return;
+        }
+        "turn" => {
+            // Centre each view on the same joint, even while the head turns or bobs.
+            let sky = if a.night { Sky::NIGHT } else { Sky::DAY };
+            for asked in &a.with {
+                let (m, _, _) = one(asked, &a, &content, false);
+                let name = asked.split(':').next().expect("name");
+                let baker = Baker::new(&m.model, a.px);
+                let clip = a.clip.as_deref().unwrap_or("idle");
+                let track = &m.model.clips[clip];
+                let camera = Camera::new(&m.model, a.px);
+                let eye = m
+                    .model
+                    .marks
+                    .iter()
+                    .find(|m| m.look.is_some() || m.glint.is_some());
+                let on = eye.map_or("head", |e| e.on.as_ref().unwrap_or(&e.bone).as_str());
+                let bone = art::pose::bone(&m.model, on);
+                println!(
+                    "{name}: {} on {on}, {:?}",
+                    m.name,
+                    eye.map(|e| (e.at, e.look))
+                );
+                let size = a.many as usize;
+                for o in 0..8 {
+                    let view = Dir8::S.turn(-o);
+                    let mut strip =
+                        Canvas::new(size * usize::from(track.frames), size, [0.14, 0.135, 0.22]);
+                    for f in 0..track.frames {
+                        let j = pose(
+                            &m.model,
+                            track,
+                            time(track.once, track.frames, f),
+                            view,
+                            camera,
+                        );
+                        let [x, y] = camera
+                            .flat(j[bone].at)
+                            .map(|p| (p * camera.px).round() as i32);
+                        let mut cell = Canvas::new(size, size, [0.14, 0.135, 0.22]);
+                        let half = size as i32 / 2;
+                        cell.put(
+                            &baker.bake(clip, f, view),
+                            half - x,
+                            half - y,
+                            &palette,
+                            &sky,
+                            &[],
+                        );
+                        for row in 0..size {
+                            let at = row * strip.w + usize::from(f) * size;
+                            strip.pixels[at..at + size]
+                                .copy_from_slice(&cell.pixels[row * size..row * size + size]);
+                        }
+                    }
+                    save(&strip, a.times, &a.out.join(format!("{name}-{view:?}.png")));
+                }
+            }
+            return;
         }
         "views" => {
             // One asked for: from all sides, then asleep, hurt, dazed and on its way.

@@ -7,9 +7,9 @@
     sketch: (
         skins: [("rib", (like: "horn"))],
         parts: [
-            (bone: "@", skin: "rib", times: 3, shape: Limb(to: ("hx * 0.30", "hy * 0.42", "-hz * 0.10"), from_r: 0.022, to_r: 0.026), at: ("hx * 0.62", "hy * (0.18 - 0.42 * (i - 1))", "hz * (0.74 - 0.05 * i)"), mirror: true),
-            (bone: "@", skin: "rib", times: 3, shape: Limb(to: ("-hx * 0.12", "hy * 0.26", "-hz * 0.62"), from_r: 0.026, to_r: 0.006), at: ("hx * 0.94", "hy * (0.60 - 0.42 * (i - 1))", "hz * (0.64 - 0.05 * i)"), mirror: true, join: Soft(0.01)),
-            (bone: "@", skin: "rib", times: 4, shape: Limb(to: (0, -0.05, "0.12 - 0.012 * i"), from_r: 0.034, to_r: 0.006), at: (0, "hy * (0.75 - 0.42 * i)", "hz * sqrt(max(0.05, 1 - (0.75 - 0.42 * i) * (0.75 - 0.42 * i))) - 0.02")),
+            (bone: "@", skin: "rib", times: 3, shape: Bough(bow: ("hx * 0.09", 0, "hz * 0.068"), to: ("hx * 0.30", "hy * 0.42", "-hz * 0.10"), from_r: 0.022, to_r: 0.026), at: ("hx * 0.62", "hy * (0.18 - 0.42 * (i - 1))", "hz * (0.74 - 0.05 * i)"), mirror: true),
+            (bone: "@", skin: "rib", times: 3, shape: Bough(bow: ("hx * 0.082", "hy * 0.077", 0), to: ("-hx * 0.12", "hy * 0.26", "-hz * 0.62"), from_r: 0.026, to_r: 0.006), at: ("hx * 0.94", "hy * (0.60 - 0.42 * (i - 1))", "hz * (0.64 - 0.05 * i)"), mirror: true, join: Soft(0.01)),
+            (bone: "@", skin: "rib", times: 4, shape: Bough(bow: (0, 0.015, 0.01), to: (0, -0.05, "0.12 - 0.012 * i"), from_r: 0.034, to_r: 0.006), at: (0, "hy * (0.75 - 0.42 * i)", "hz * sqrt(max(0.05, 1 - (0.75 - 0.42 * i) * (0.75 - 0.42 * i))) - 0.02")),
         ],
     ),
 )

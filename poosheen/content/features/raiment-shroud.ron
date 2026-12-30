@@ -10,8 +10,8 @@
         parts: [
             (skin: "main", shape: Limb(to: (0.03, 0.02, "-trail - hz * 0.95"), from_r: "hx * 0.92", to_r: "hx * 0.34"), at: (0, 0, "-hz * 0.45"), join: Soft(0.06)),
             (bone: "@", skin: "band", times: 4, shape: Ring(r: "hx * (0.92 - 0.12 * i)", tube: 0.030), at: ("0.006 * i", 0, "-hz * (0.42 + 0.46 * i)"), turn: ("-6", "16 * (1 - 2 * (i % 2))", 0)),
-            (bone: "end1", skin: "band", shape: Limb(to: (0.09, 0.02, -0.20), from_r: 0.034, to_r: 0.014)),
-            (bone: "end2", skin: "band", shape: Limb(to: (-0.08, 0.02, -0.15), from_r: 0.034, to_r: 0.012)),
+            (bone: "end1", skin: "band", shape: Bough(bow: (-0.025, -0.025, -0.02), to: (0.09, 0.02, -0.20), from_r: 0.034, to_r: 0.014)),
+            (bone: "end2", skin: "band", shape: Bough(bow: (0.023, 0.028, -0.024), to: (-0.08, 0.02, -0.15), from_r: 0.034, to_r: 0.012)),
         ],
     ),
 )

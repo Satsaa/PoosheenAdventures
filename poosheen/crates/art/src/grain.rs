@@ -252,3 +252,36 @@ pub fn relief(grain: Grain, shape: &Shape, p: V3, facing: V3, pixel: f32) -> Rel
     }
     out
 }
+
+/// Sample a texel grid fixed to the shape. Project the four taps back onto the
+/// local tangent plane along the dominant normal, avoiding grazing-angle blowup.
+/// Only the current skin participates, even beside a painted mark or open air.
+pub fn filtered(grain: Grain, shape: &Shape, p: V3, facing: V3, pixel: f32) -> Relief {
+    let w = (0..3).fold(0, |a, b| {
+        if facing[b].abs() > facing[a].abs() {
+            b
+        } else {
+            a
+        }
+    });
+    if facing[w].abs() < 1e-5 {
+        return relief(grain, shape, p, facing, pixel);
+    }
+    let (u, v) = ((w + 1) % 3, (w + 2) % 3);
+    let [x, y] = [u, v].map(|i| (p[i] / pixel).rem_euclid(1.0));
+    let mut out = Relief::default();
+    for (dx, wx) in [(-x, 1.0 - x), (1.0 - x, x)] {
+        for (dy, wy) in [(-y, 1.0 - y), (1.0 - y, y)] {
+            let mut at = p;
+            at[u] += pixel * dx;
+            at[v] += pixel * dy;
+            at[w] -= pixel * (dx * facing[u] + dy * facing[v]) / facing[w];
+            let r = relief(grain, shape, at, facing, pixel);
+            out.tone += wx * wy * r.tone;
+            for k in 0..3 {
+                out.lean[k] += wx * wy * r.lean[k];
+            }
+        }
+    }
+    out
+}

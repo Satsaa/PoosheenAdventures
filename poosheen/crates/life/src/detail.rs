@@ -13,6 +13,7 @@ use crate::design::choose;
 use art::shape::{around, distance};
 use art::vec::{Mat, add, dot, len, mul, sub, unit};
 use content::Ref;
+use content::bend::Bend;
 use content::creature::{Along, Detail, Form, Zone};
 use content::formula::Word;
 use content::model::{Bone, Join, Part, Shape, V3};
@@ -114,6 +115,8 @@ struct Spot {
     /// Its own left, front and up in the world, as columns. Up is toward the body.
     frame: Mat,
     half: V3,
+    /// Axis of a bowed limb. Free horns keep their own dedicated decoration.
+    curve: Option<Box<Bend>>,
     /// It is not the main shape of its bone.
     lesser: bool,
     /// It is a board, with a front and a back and nothing around it.
@@ -310,11 +313,15 @@ impl Ground<'_> {
             .collect()
     }
 
-    /// A long shape by itself, with its up toward the trunk. None of a bent one: horns get what is theirs elsewhere.
+    /// A long shape by itself, with its up toward the trunk.
     fn long(&self, l: usize) -> Option<Spot> {
         let lump = &self.lumps[l];
-        let Shape::Limb { to, .. } = lump.shape else {
-            return None;
+        let (to, curve) = match lump.shape {
+            Shape::Limb { to, .. } => (to, None),
+            Shape::Bough { to, .. } if lump.toward.is_some() => {
+                (to, Bend::of(&lump.shape).map(Box::new))
+            }
+            _ => return None,
         };
         let (mut a, mut b) = (lump.rest.1, lump.rest.out(to));
         let turned = len(sub(a, self.trunk)) > len(sub(b, self.trunk));
@@ -341,6 +348,7 @@ impl Ground<'_> {
             middle: mul(add(a, b), 0.5),
             frame: columns(cross(front, up), front, up),
             half: [r, r, length * 0.5],
+            curve,
             lesser: false,
             flat: false,
         })
@@ -372,6 +380,7 @@ impl Ground<'_> {
             middle: lump.middle(),
             frame: columns(cross(front, above), front, above),
             half: [half[side], half[thin], half[up]],
+            curve: None,
             lesser: false,
             flat: true,
         }
@@ -401,6 +410,7 @@ impl Ground<'_> {
             middle: std::array::from_fn(|k| (hi[k] + lo[k]) * 0.5),
             frame,
             half,
+            curve: None,
             lesser: false,
             flat: false,
         }
@@ -435,7 +445,18 @@ impl Ground<'_> {
         let [hx, hy, hz] = spot.half;
         let way = unit([libm::sinf(a) * hx, libm::cosf(a) * hy, 0.0]);
         let axis = [0.0, 0.0, up.clamp(-1.0, 1.0) * 0.98 * hz];
-        let world = |r: f32| add(spot.middle, spot.frame.times(add(axis, mul(way, r))));
+        // Start each radial search on the actual limb. The straight chord can
+        // pass entirely outside a bent shin, leaving bands of missing armour.
+        let world = |r: f32| {
+            if let Some(curve) = &spot.curve {
+                let lump = &self.lumps[spot.lumps[0]];
+                let t = if spot.bone == lump.bone { -up } else { up };
+                let center = lump.rest.out(curve.at(0.5 + 0.49 * t.clamp(-1.0, 1.0)));
+                add(center, spot.frame.times(mul(way, r)))
+            } else {
+                add(spot.middle, spot.frame.times(add(axis, mul(way, r))))
+            }
+        };
         let mut r = (hx * hx + hy * hy).sqrt() * 1.6;
         let near = self.px * 0.3;
         for _ in 0..48 {

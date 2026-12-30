@@ -5,8 +5,8 @@
     frames: 8,
     stride: "0.34 + legs * 0.9",
     stands: 0.5,
-    lift: "0.08 + 0.05 * knees",
-    rolls: 30,
+    lift: "if(knees, min(0.13, legs * 0.38), 0.08)",
+    rolls: "if(knees, min(30, legs * 85), 30)",
     tracks: [
         (role: "body", of: Move, waves: [(amount: (0, 0, 0.03), turns: 2, phase: 0.1)]),
         (role: "body", of: Turn, waves: [(amount: (2.5, 0, 0), turns: 2)]),
