@@ -36,6 +36,9 @@ pub const fn frames(style: Style) -> u8 {
     }
 }
 
+/// Tiles across an edge strip, except where stones rise over it.
+pub(super) const WIDTH: f32 = 0.47;
+
 /// Pixels right on a slanting edge are as near to it as numbers get, and lie on the land.
 const HAIR: f32 = 1e-3;
 
@@ -147,7 +150,7 @@ impl Stock {
         // those on top of one that looks at the viewer.
         let rises =
             matches!(b.style, Style::Foot { .. } | Style::Rise { .. }) && edge.way[0] < -0.9;
-        let most = p * if rises { 0.97 } else { 0.47 };
+        let most = p * if rises { 0.97 } else { WIDTH };
         // Down the picture there is room for what has moved there.
         let low = (f32::from(b.moved.most()) * LOST * p).round() as i32;
         let room = if rises { m } else { 0 };
