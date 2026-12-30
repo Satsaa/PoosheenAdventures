@@ -1,0 +1,8 @@
+(
+    names: ["Reedback", "Olive", "Mangrove"],
+    fit: (weight: 26, needs: ["river-jaws"]),
+    ramps: [
+        ("main", ["turtle", "swamp", "olive", "moss", "teal"]), ("dark", ["needle", "midnight"]),
+        ("iris", ["petal-yellow", "gold", "ginger"]), ("pale", ["toad-pale"]),
+    ],
+)

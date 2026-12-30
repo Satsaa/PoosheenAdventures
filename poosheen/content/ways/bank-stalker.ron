@@ -1,0 +1,10 @@
+(
+    about: "Waits with the stillness of a log until supper comes to the bank.",
+    fit: (needs: ["river-jaws"]),
+    words: ["fierce", "melee"],
+    temper: Lurking,
+    senses: (sight: 4, angle: 240, hearing: 3),
+    range: 4,
+    weakness: (about: "It takes a moment to get its mouth open again. Circle behind it.", during: ["recover"], to: ["strike", "cut"]),
+    drops: ["money"],
+)

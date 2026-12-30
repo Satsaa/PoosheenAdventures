@@ -1,0 +1,4 @@
+(
+    clips: ["idle", "walk", "talk"], layer: true, fit: (needs: ["gnome"]),
+    tracks: [(role: "loose", of: Turn, waves: [(amount: (5, 8, 0), phase: -0.11)])],
+)

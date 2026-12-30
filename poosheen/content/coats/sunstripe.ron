@@ -1,0 +1,8 @@
+(
+    names: ["Day", "Dappled", "Sunlit"],
+    fit: (weight: 14, needs: ["sunbather"]),
+    ramps: [
+        ("main", ["leaf", "teal", "turtle", "ginger", "mint"]), ("dark", ["needle", "midnight"]),
+        ("pale", ["toad-pale", "cream"]), ("iris", ["petal-yellow", "gold", "mint-cream"]),
+    ],
+)
