@@ -6,7 +6,7 @@
         bones: [(name: "jaw", both: true, at: ("hx * 0.34", "hy * 0.82", "-hz * 0.4"))],
         parts: [
             (bone: "jaw", skin: "main", shape: Ball(0.058)),
-            (bone: "jaw", skin: "horn", shape: Limb(to: (-0.01, 0.03, -0.11), from_r: 0.03, to_r: 0.008), at: (0, 0.02, -0.03)),
+            (bone: "jaw", skin: "horn", shape: Bough(bow: (0.012, 0.024, -0.004), to: (-0.01, 0.03, -0.11), from_r: 0.03, to_r: 0.008), at: (0, 0.02, -0.03)),
         ],
     ),
 )

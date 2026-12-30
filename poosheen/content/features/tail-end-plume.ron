@@ -5,8 +5,10 @@
     breaks: false,
     sketch: (
         dials: [("horns", (0.85, 1.25))],
+        skins: [("tuft", (like: "dark", grain: Fur(0.038)))],
         parts: [
-            (skin: "dark", times: 5, shape: Limb(to: ("0.06 * (i - 3)", "-0.24 * horns", "0.10 - 0.04 * abs(i - 3)"), from_r: 0.050, to_r: 0.006), at: ("0.012 * (i - 3)", 0.02, 0), join: Soft(0.02)),
+            (skin: "tuft", times: 5, shape: Bough(bow: ("0.012 * (i - 3)", -0.012, "0.058 - 0.018 * abs(i - 3)"), sway: (0.008, 0, 0.012), to: ("0.06 * (i - 3)", "-0.24 * horns", "0.10 - 0.04 * abs(i - 3)"), from_r: 0.050, to_r: 0.006), at: ("0.012 * (i - 3)", 0.02, 0), join: Soft(0.02)),
+            (skin: "accent", times: 3, shape: Bough(to: ("0.070 * (i - 2)", "-0.18 * horns", "0.10 - 0.016 * abs(i - 2)"), bow: ("0.006 * (i - 2)", 0.006, 0.054), from_r: 0.035, to_r: 0.004), at: ("0.014 * (i - 2)", 0.012, 0.012)),
         ],
     ),
 )

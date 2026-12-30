@@ -1,4 +1,4 @@
-// They feel the air before the rest of it does.
+// The feelers turn up at the ends. A pleated fan trails behind each ear.
 (
     slot: "dragon-cheeks",
     fit: (weight: 1, only: ["winding"]),
@@ -7,10 +7,25 @@
     breaks: false,
     sketch: (
         dials: [("horns", (0.85, 1.25))],
+        lets: [("fan", "0.95 * horns"), ("root", "hx * 0.62")],
+        skins: [("silk", (like: "accent", grain: Leather(0.048)))],
         parts: [
-            (skin: "accent", shape: Bough(bow: (-0.027, 0.044, -0.028), to: ("0.18 * horns", 0.10, "0.06 * horns"), from_r: 0.022, to_r: 0.016), at: ("hx * 0.42", "hy * 1.55", "-hz * 0.30"), mirror: true),
-            (skin: "accent", shape: Bough(bow: (0.032, 0.058, 0.037), to: ("0.13 * horns", -0.16, "0.10 * horns"), from_r: 0.016, to_r: 0.005), at: ("hx * 0.42 + 0.18 * horns", "hy * 1.55 + 0.10", "-hz * 0.30 + 0.06 * horns"), mirror: true, join: Soft(0.01)),
-            (skin: "main", times: 4, shape: Limb(to: ("(0.13 - 0.01 * i) * horns", "-0.19 * horns", "0.09 - 0.065 * i"), from_r: 0.050, to_r: 0.006), at: ("hx * 0.60", "-hy * 0.50", "hz * (0.70 - 0.40 * (i - 1))"), mirror: true),
+            (skin: "main", shape: Egg(("hx * 0.22", 0.046, 0.030)), at: ("hx * 0.44", "hy * 1.55", "-hz * 0.30"), mirror: true, join: Soft(0.012)),
+            (skin: "accent", shape: Bough(to: ("0.18 * horns", 0.10, "0.06 * horns"), bow: ("-0.017 * horns", 0.036, "-0.030 * horns"), from_r: 0.024, to_r: 0.015), at: ("hx * 0.42", "hy * 1.55", "-hz * 0.30"), mirror: true),
+            (skin: "accent", shape: Bough(to: ("0.15 * horns", -0.16, "0.12 * horns"), bow: ("0.024 * horns", 0.029, "0.015 * horns"), sway: (0, 0, "0.012 * horns"), from_r: 0.015, to_r: 0.003), at: ("hx * 0.42 + 0.18 * horns", "hy * 1.55 + 0.10", "-hz * 0.30 + 0.06 * horns"), mirror: true, join: Soft(0.008)),
+            // A common root and a scalloped edge between the pointed rays.
+            (skin: "silk", times: 3, shape: Web(
+                a: ("(0.27 - 0.018 * i - 0.029 * (i - 2) * (i - 2)) * fan", "(-0.20 - 0.014 * i) * fan", "(0.286 - 0.133 * i) * fan"),
+                b: ("(0.27 - 0.018 * (i + 1) - 0.029 * ((i + 1) - 2) * ((i + 1) - 2)) * fan", "(-0.20 - 0.014 * (i + 1)) * fan", "(0.286 - 0.133 * (i + 1)) * fan"), thick: 0.013, sag: 0.43),
+                at: ("root", "-hy * 0.39", 0), mirror: true),
+            (skin: "main", times: 4, shape: Bough(
+                to: ("(0.27 - 0.018 * i - 0.029 * (i - 2) * (i - 2)) * horns", "(-0.20 - 0.014 * i) * horns", "(0.286 - 0.133 * i) * horns"),
+                bow: (0.023, 0.012, "0.026 - 0.010 * i"), sway: (0, 0, -0.009), from_r: "0.035 - 0.003 * i", to_r: 0.004),
+                at: ("root", "-hy * 0.39", 0), mirror: true),
+            (skin: "pale", times: 3, shape: Egg((0.031, 0.017, 0.024)), at: ("root + 0.050 + 0.009 * (i % 2)", "-hy * 0.34", "0.038 * (i - 2)"), turn: (0, "14 * (2 - i)", -32), mirror: true),
+            // Pale eyespots between the rays, broadest in the first fold.
+            (skin: "pale", times: 3, when: "rank > 1", shape: Egg(("0.018 - 0.002 * i", 0.012, "0.023 - 0.003 * i")),
+                at: ("root + 0.012 + 0.60 * (0.27 - 0.018 * (i + 0.5) - 0.029 * ((i + 0.5) - 2) * ((i + 0.5) - 2)) * fan", "-hy * 0.39 + 0.60 * (-0.20 - 0.014 * (i + 0.5)) * fan", "0 + 0.60 * (0.286 - 0.133 * (i + 0.5)) * fan"), turn: (0, "20 * (2 - i)", -30), mirror: true),
         ],
     ),
 )

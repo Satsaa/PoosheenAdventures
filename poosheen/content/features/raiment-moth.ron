@@ -5,14 +5,17 @@
     words: ["sleeved"],
     names: ["Moth-eaten"],
     sketch: (
-        skins: [("web", (like: "cloth"))],
+        skins: [("web", (like: "cloth", grain: Folded(0.08)))],
         bones: [(name: "sail", role: "sail", both: true, at: ("hx * 0.62", "-hy * 0.15", "-hz * 0.45"))],
         parts: [
-            (skin: "main", shape: Limb(to: (0.03, -0.02, "-trail - hz * 0.7"), from_r: "hx * 0.80", to_r: 0.02), at: (0, 0, "-hz * 0.45"), join: Soft(0.05)),
-            (bone: "sail", skin: "web", times: 4, shape: Blade(half: "0.10 - 0.008 * i", length: "0.60 - 0.055 * i", thick: 0.018, bend: 0), at: ("0.05 * (4 - i)", "-0.012 * i", "0.02"), turn: (0, "82 + 24 * i", 0)),
-            (bone: "sail", skin: "main", shape: Limb(to: (0.44, 0, 0.12), from_r: 0.040, to_r: 0.012), at: (0, 0.02, 0.02)),
+            (skin: "main", shape: Bough(bow: ("hx * 0.30", -0.061, 0.018), sway: ("-hx * 0.19", -0.022, 0), to: (-0.07, 0.028, "-trail - hz * 0.7"), from_r: "hx * 0.80", to_r: 0.02), at: (0, 0, "-hz * 0.45"), join: Soft(0.05)),
+            (when: "rank > 1", skin: "web", shape: Bough(to: ("hx * 0.44", 0.035, "-trail * 0.91 - hz * 0.42"), bow: ("hx * 0.16", 0.025, 0.011), from_r: "hx * 0.22", to_r: 0.006), at: ("hx * 0.33", "hx * 0.40", "-hz * 0.58"), mirror: true),
+            (bone: "sail", skin: "web", times: 4, shape: Blade(half: "0.10 - 0.008 * i", length: "0.60 - 0.055 * i", thick: 0.018, bend: "-0.05 - 0.012 * i"), at: ("0.05 * (4 - i)", "-0.012 * i", "0.02"), turn: (0, "82 + 24 * i", 0)),
+            (bone: "sail", skin: "main", times: 4, when: "rank > 1", shape: Bough(to: (0, "-0.05 - 0.012 * i", "0.60 - 0.055 * i"), bow: (0, "0.0125 + 0.003 * i", 0), from_r: 0.014, to_r: 0.005), at: ("0.05 * (4 - i)", "0.019 - 0.012 * i", "0.02"), turn: (0, "82 + 24 * i", 0)),
+            (bone: "sail", skin: "main", shape: Bough(bow: (0, 0.004, 0.079), to: (0.44, 0, 0.12), from_r: 0.040, to_r: 0.012), at: (0, 0.02, 0.02)),
         ],
         marks: [
+            (bone: "sail", skin: "pale", times: 4, when: "rank > 1", shape: Ball("0.048 - 0.004 * i"), at: ("0.05 * (4 - i) + (0.43 - 0.04 * i) * sin(82 + 24 * i)", "-0.026 - 0.018 * i", "0.02 + (0.43 - 0.04 * i) * cos(82 + 24 * i)")),
             (bone: "sail", skin: "eye", shape: Ball(0.058), at: (0.27, 0, -0.08)),
             (bone: "sail", skin: "glare", shape: Ball(0.026), at: (0.27, 0, -0.08)),
         ],

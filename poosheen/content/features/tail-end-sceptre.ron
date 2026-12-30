@@ -9,8 +9,8 @@
         parts: [
             (skin: "gilt", shape: Ring(r: 0.062, tube: 0.020), at: (0, "-0.05 * horns", 0), turn: (90, 0, 0)),
             (skin: "jewel", shape: Ball("0.08 * horns"), at: (0, "-0.14 * horns", 0)),
-            (times: 4, skin: "gilt", shape: Limb(to: ("0.05 * cos(i * 90)", "-0.13 * horns", "0.05 * sin(i * 90)"), from_r: 0.022, to_r: 0.012), at: ("0.055 * cos(i * 90)", "-0.06 * horns", "0.055 * sin(i * 90)")),
-            (skin: "gilt", shape: Limb(to: (0, "-0.1 * horns", 0), from_r: 0.03, to_r: 0.004), at: (0, "-0.2 * horns", 0)),
+            (times: 4, skin: "gilt", shape: Bough(bow: ("0.014 * cos(i * 90)", 0, "0.014 * sin(i * 90)"), to: ("0.05 * cos(i * 90)", "-0.13 * horns", "0.05 * sin(i * 90)"), from_r: 0.022, to_r: 0.012), at: ("0.055 * cos(i * 90)", "-0.06 * horns", "0.055 * sin(i * 90)")),
+            (skin: "gilt", shape: Bough(bow: (0, 0, 0.014), to: (0, "-0.1 * horns", 0), from_r: 0.03, to_r: 0.004), at: (0, "-0.2 * horns", 0)),
         ],
     ),
 )

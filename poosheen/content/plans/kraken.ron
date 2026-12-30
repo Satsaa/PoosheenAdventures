@@ -23,15 +23,25 @@
             (name: "curl{i}", role: "curl", times: "count", parent: "limb{i}", at: ("out * 0.72", 0, -0.07)),
         ],
         parts: [
-            (bone: "limb{i}", times: "count", skin: "main", shape: Limb(to: ("out * 0.72", 0, -0.07), from_r: 0.10, to_r: 0.068)),
-            (bone: "curl{i}", times: "count", skin: "main", shape: Limb(to: ("out * 0.52", 0, "0.02 + 0.10 * (i % 2)"), from_r: 0.068, to_r: 0.03), join: Soft(0.02)),
+            (bone: "limb{i}", times: "count", skin: "main", shape: Bough(bow: (0, "0.036 * (1 - 2 * (i % 2))", -0.010), to: ("out * 0.72", 0, -0.07), from_r: 0.10, to_r: 0.068)),
+            (bone: "curl{i}", times: "count", skin: "main", shape: Bough(bow: (0.018, "0.041 * (2 * (i % 2) - 1)", "-0.023 * (i % 2)"), to: ("out * 0.52", 0, "0.02 + 0.10 * (i % 2)"), from_r: 0.068, to_r: 0.03), join: Soft(0.02)),
+            // Suckers sit on the outside of each bend, clear of the joint that flicks the arm.
+            (bone: "curl{i}", when: "rank > 1", times: "count", skin: "pale", shape: Egg((0.031, 0.024, 0.030)), at: ("out * 0.15 + 0.015", "0.084 * (2 * (i % 2) - 1)", "0.006 + 0.010 * (i % 2)")),
+            (bone: "curl{i}", when: "rank > 1", times: "count", skin: "pale", shape: Egg((0.024, 0.019, 0.025)), at: ("out * 0.35 + 0.016", "0.073 * (2 * (i % 2) - 1)", "0.014 + 0.046 * (i % 2)")),
             (bone: "body", skin: "main", shape: Egg(("hw * 0.82", "hd * 0.85", "hh * 0.5")), at: (0, 0, "-hh * 0.62")),
             (bone: "body", skin: "main", shape: Egg(("hw", "hd", "hh")), join: Soft(0.06)),
             // The sack behind hangs over.
             (bone: "body", when: "grim", skin: "main", shape: Limb(to: ("hw * 0.35", "-hd * 0.75", "hh * 0.62"), from_r: "hw * 0.80", to_r: "hw * 0.34"), at: (0, "-hd * 0.15", "hh * 0.35"), join: Soft(0.06)),
-            (bone: "curl{i}", when: "grim", times: "count", skin: "horn", shape: Limb(to: (0.02, 0, 0.085), from_r: 0.026, to_r: 0.005), at: ("out * 0.50", 0, "0.02 + 0.10 * (i % 2)")),
+            (bone: "curl{i}", when: "grim", times: "count", skin: "horn", shape: Bough(bow: (0.020, 0, 0), to: (0.02, 0, 0.085), from_r: 0.026, to_r: 0.005), at: ("out * 0.50", 0, "0.02 + 0.10 * (i % 2)")),
         ],
-        marks: [(bone: "curl{i}", times: "count", skin: "pale", shape: Limb(to: ("out * 0.6", 0, "0.02 + 0.10 * (i % 2)"), from_r: 0.035, to_r: 0.02), at: (0, 0, -0.06))],
+        marks: [
+            // Paired spots across the top of each arm, just above the first sucker.
+            (bone: "limb{i}", times: "count", when: "rank > 1", skin: "accent", shape: Egg((0.037, 0.052, 0.032)), at: ("out * 0.42", "0.042 * (1 - 2 * (i % 2))", 0.024)),
+            (bone: "limb{i}", times: "count", when: "rank > 1", skin: "pale", shape: Ball(0.023), at: ("out * 0.61", "0.027 * (1 - 2 * (i % 2))", 0.005)),
+            (bone: "curl{i}", times: "count", skin: "pale", shape: Bough(to: ("out * 0.52", 0, "0.02 + 0.10 * (i % 2)"), bow: (0.018, "0.041 * (2 * (i % 2) - 1)", "-0.023 * (i % 2)"), from_r: 0.035, to_r: 0.02), at: (0, 0, -0.05)),
+            (bone: "curl{i}", when: "rank > 1", times: "count", skin: "dark", shape: Ball(0.014), at: ("out * 0.15 + 0.015", "0.106 * (2 * (i % 2) - 1)", "0.008 + 0.010 * (i % 2)")),
+            (bone: "curl{i}", when: "rank > 1", times: "count", skin: "dark", shape: Ball(0.011), at: ("out * 0.35 + 0.016", "0.090 * (2 * (i % 2) - 1)", "0.016 + 0.046 * (i % 2)")),
+        ],
         sockets: [
             (name: "pattern", bone: "body", takes: ["pattern"], dims: ("hw", "hd", "hh"), chance: 0.6),
             (name: "muzzle", bone: "body", takes: ["beak", "muzzle"], dims: ("hw", "hd", "hh * 0.9"), at: (0, 0, "-hh * 0.30"), chance: 0.6),

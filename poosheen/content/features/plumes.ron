@@ -4,6 +4,10 @@
     sketch: (
         dials: [("tail", (0.8, 1.4))],
         bones: [(name: "tail")],
-        parts: [(bone: "tail", skin: "accent", times: 5, shape: Limb(to: ("(i - 3) * 0.07 * tail", "-0.14 * tail", "0.22 * tail * (1 - 0.05 * (i - 3) * (i - 3))"), from_r: 0.045, to_r: 0.036), join: Soft(0.012))],
+        skins: [("vane", (like: "accent", grain: Fur(0.037)))],
+        parts: [
+            (bone: "tail", skin: "vane", times: 5, shape: Blade(half: "0.058 * tail", length: "tail * (0.32 - 0.036 * abs(i - 3))", thick: 0.019, bend: "-0.072 * tail"), turn: (21, "18 * (i - 3)", 0)),
+            (bone: "tail", skin: "main", times: 4, shape: Blade(half: "0.045 * tail", length: "tail * (0.21 - 0.028 * abs(i - 2.5))", thick: 0.022, bend: "-0.030 * tail"), at: (0, 0.019, 0), turn: (21, "21 * (i - 2.5)", 0)),
+        ],
     ),
 )

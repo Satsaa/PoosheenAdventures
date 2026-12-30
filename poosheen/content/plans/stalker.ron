@@ -54,11 +54,11 @@
             (bone: "body", skin: "main", shape: Egg(("bw * 0.74", "bd * 0.85", "bh * 0.62")), at: (0, 0, "-bh * 0.55")),
             (bone: "body", skin: "main", shape: Egg(("bw * 1.10", "bd * 1.12", "bh * 0.72")), at: (0, 0, "bh * 0.28"), join: Soft(0.07)),
             (bone: "body", skin: "main", shape: Limb(to: ("0.03 * lop", 0.11, "bh * 0.42"), from_r: 0.062, to_r: 0.052), at: (0, 0.02, "bh * 0.55"), join: Soft(0.04)),
-            (bone: "body", skin: "dark", times: 4, shape: Limb(to: (0, -0.07, "0.05 - 0.006 * i"), from_r: 0.032, to_r: 0.006), at: (0, "-bd * 0.92", "bh * (0.95 - 0.36 * i)")),
+            (bone: "body", skin: "dark", times: 4, shape: Bough(bow: (0, 0.004, 0.015), to: (0, -0.07, "0.05 - 0.006 * i"), from_r: 0.032, to_r: 0.006), at: (0, "-bd * 0.92", "bh * (0.95 - 0.36 * i)")),
             (bone: "arm", skin: "main", shape: Ball("0.068 * (1 + 0.25 * lop * side)")),
             (bone: "arm", skin: "main", shape: Limb(to: (0.11, -0.05, "-ua"), from_r: 0.052, to_r: 0.036), join: Soft(0.02)),
             (bone: "elbow", skin: "main", shape: Limb(to: (0.01, 0.15, "-la * (1 + 0.12 * lop * side)"), from_r: 0.040, to_r: 0.040), join: Soft(0.01)),
-            (bone: "hand", skin: "horn", times: 4, shape: Limb(to: ("0.028 * (i - 2.5)", 0.05, "-0.125 - 0.012 * (i % 2)"), from_r: 0.022, to_r: 0.004), at: ("0.024 * (i - 2.5)", 0.01, -0.02)),
+            (bone: "hand", skin: "horn", times: 4, shape: Bough(bow: ("0.007 * (i - 2.5)", 0.030, -0.006), to: ("0.028 * (i - 2.5)", 0.05, "-0.125 - 0.012 * (i % 2)"), from_r: 0.022, to_r: 0.004), at: ("0.024 * (i - 2.5)", 0.01, -0.02)),
             (bone: "head", skin: "main", shape: Egg(("hw", "hd", "hh"))),
         ],
         sockets: [

@@ -1,4 +1,4 @@
-// A sail from the brow to the neck, on bones.
+// A sail from the brow to the neck. Each panel ends on the next ray.
 (
     slot: "dragon-horns",
     fit: (weight: 1.2, suits: [("wet", 2.5), ("shore", 2.5), ("bog", 2), ("cold", 1.3)], never: ["winding"]),
@@ -7,10 +7,15 @@
     breaks: false,
     sketch: (
         dials: [("horns", (0.85, 1.25))],
+        lets: [("fan", "0.93 * horns")],
+        skins: [("web", (like: "accent", grain: Leather(0.055)))],
         parts: [
-            (skin: "accent", times: 4, shape: Web(a: (0, "-0.02 - 0.07 * i", "0.27 - 0.045 * (i - 1)"), b: (0, "-0.09 - 0.07 * i", "0.225 - 0.045 * (i - 1)"), thick: 0.014, sag: 0.25), at: (0, "hy * (0.20 - 0.24 * (i - 1))", "hz * (0.90 - 0.10 * (i - 1))")),
-            (skin: "horn", times: 5, shape: Limb(to: (0, "-0.02 - 0.07 * i", "(0.28 - 0.045 * (i - 1)) * horns"), from_r: 0.028, to_r: 0.005), at: (0, "hy * (0.20 - 0.24 * (i - 1))", "hz * (0.90 - 0.10 * (i - 1))")),
-            (skin: "horn", shape: Limb(to: ("0.09 * horns", "-0.16 * horns", "0.05 * horns"), from_r: "0.040 * horns", to_r: 0.005), at: ("hx * 0.75", "-hy * 0.30", "hz * 0.35"), mirror: true),
+            (skin: "web", times: 4, shape: Web(
+                a: (0, "(0.045 - 0.092 * i) * fan", "(0.335 - 0.045 * i) * fan"),
+                b: (0, "(-0.047 - 0.092 * i) * fan", "(0.290 - 0.045 * i) * fan"), thick: 0.014, sag: 0.33),
+                at: (0, 0, "hz * 0.68")),
+            (skin: "horn", times: 5, shape: Bough(to: (0, "(0.045 - 0.092 * i) * horns", "(0.335 - 0.045 * i) * horns"), bow: (0, -0.018, "0.006 * i"), from_r: 0.027, to_r: 0.004), at: (0, 0, "hz * 0.68")),
+            (skin: "horn", horn: 1, shape: Bough(to: ("0.09 * horns", "-0.16 * horns", "0.05 * horns"), bow: (0.029, -0.004, -0.026), from_r: "0.040 * horns", to_r: 0.005), at: ("hx * 0.75", "-hy * 0.30", "hz * 0.35"), mirror: true),
         ],
     ),
 )

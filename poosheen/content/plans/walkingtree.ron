@@ -27,19 +27,19 @@
             (name: "hand", parent: "elbow", at: ("al * 0.10", 0.10, "-al * 0.86")),
         ],
         parts: [
-            (bone: "foot{i}", times: "feet", skin: "main", shape: Limb(to: (0, 0, 0.1), from_r: 0.036, to_r: "0.058 + 0.012 * bulk"), toward: "knee{i}"),
-            (bone: "foot{i}", times: "feet", skin: "main", shape: Limb(to: ("0.10 * cos(i * 360 / feet + 48)", "0.10 * sin(i * 360 / feet + 48)", -0.022), from_r: 0.034, to_r: 0.008), join: Soft(0.02)),
-            (bone: "foot{i}", times: "feet", skin: "main", shape: Limb(to: ("0.09 * cos(i * 360 / feet - 10)", "0.09 * sin(i * 360 / feet - 10)", -0.022), from_r: 0.032, to_r: 0.008), join: Soft(0.02)),
+            (bone: "foot{i}", times: "feet", skin: "main", shape: Bough(bow: ("0.026 * cos(i * 360 / feet)", "0.026 * sin(i * 360 / feet)", 0), to: (0, 0, 0.1), from_r: 0.036, to_r: "0.058 + 0.012 * bulk"), toward: "knee{i}"),
+            (bone: "foot{i}", times: "feet", skin: "main", shape: Bough(bow: (0, 0, 0.018), to: ("0.10 * cos(i * 360 / feet + 48)", "0.10 * sin(i * 360 / feet + 48)", -0.022), from_r: 0.034, to_r: 0.008), join: Soft(0.02)),
+            (bone: "foot{i}", times: "feet", skin: "main", shape: Bough(bow: (0, 0, 0.013), to: ("0.09 * cos(i * 360 / feet - 10)", "0.09 * sin(i * 360 / feet - 10)", -0.022), from_r: 0.032, to_r: 0.008), join: Soft(0.02)),
             (bone: "knee{i}", times: "feet", skin: "main", shape: Limb(to: (0, 0, 0.1), from_r: "0.060 + 0.012 * bulk", to_r: "bw * 0.42"), toward: "hip{i}", join: Soft(0.04)),
             (bone: "body", skin: "main", shape: Limb(to: (0, 0, "bh * 0.85"), from_r: "bw * 1.06", to_r: "bw * 0.80"), at: (0, 0, "-bh * 0.62"), join: Soft(0.05)),
             (bone: "body", skin: "main", shape: Limb(to: ("0.05 * lop", -0.01, "bh * 0.60"), from_r: "bw * 0.82", to_r: "bw * 0.92"), at: (0, 0, "bh * 0.20"), join: Soft(0.05)),
             // Ribs of the trunk, twisted a little.
             (bone: "body", times: 6, skin: "main", shape: Limb(to: ("-0.05 * sin(i * 60 + 30)", "0.05 * cos(i * 60 + 30)", "bh * 1.35"), from_r: "bw * 0.34", to_r: "bw * 0.20"), at: ("bw * 0.80 * cos(i * 60 + 30)", "bw * 0.80 * sin(i * 60 + 30)", "-bh * 0.68"), join: Soft(0.025)),
             (bone: "arm", skin: "main", shape: Limb(to: ("al * 0.80", 0.02, "-al * 0.30"), from_r: "bw * 0.44", to_r: 0.055), join: Soft(0.05)),
-            (bone: "arm", skin: "main", shape: Limb(to: (0.06, -0.05, 0.17), from_r: 0.036, to_r: 0.006), at: ("al * 0.55", 0, "-al * 0.12"), join: Soft(0.02)),
+            (bone: "arm", skin: "main", shape: Bough(bow: (-0.027, -0.007, 0), to: (0.06, -0.05, 0.17), from_r: 0.036, to_r: 0.006), at: ("al * 0.55", 0, "-al * 0.12"), join: Soft(0.02)),
             (bone: "elbow", skin: "main", shape: Limb(to: ("al * 0.10", 0.10, "-al * 0.86"), from_r: 0.056, to_r: 0.062), join: Soft(0.02)),
-            (bone: "elbow", skin: "main", shape: Limb(to: (0.12, -0.03, 0.06), from_r: 0.036, to_r: 0.006), join: Soft(0.02)),
-            (bone: "hand", skin: "main", times: 4, shape: Limb(to: ("0.055 * (i - 2.5)", 0.05, "-0.17 + 0.02 * abs(i - 2.5)"), from_r: 0.036, to_r: 0.006), at: ("0.030 * (i - 2.5)", 0.01, -0.02), join: Soft(0.015)),
+            (bone: "elbow", skin: "main", shape: Bough(bow: (0.010, 0, -0.026), to: (0.12, -0.03, 0.06), from_r: 0.036, to_r: 0.006), join: Soft(0.02)),
+            (bone: "hand", skin: "main", times: 4, shape: Bough(bow: ("0.012 * (i - 2.5)", 0.034, 0.005), to: ("0.055 * (i - 2.5)", 0.05, "-0.17 + 0.02 * abs(i - 2.5)"), from_r: 0.036, to_r: 0.006), at: ("0.030 * (i - 2.5)", 0.01, -0.02), join: Soft(0.015)),
         ],
         marks: [
             // A hollow for a mouth, torn open.

@@ -24,7 +24,10 @@
             (bone: "knuckle{i+1}", times: "ribs - 1", skin: "web", shape: Web(a: (0.1, 0, 0), b: (0, 0, -0.1), thick: 0.011, sag: 0.65), toward: "tip{i}", and: "tip{i+1}"),
             (bone: "wing", skin: "main", shape: Bough(to: (0, 0, 0.1), bow: (-0.045, -0.018, 0.018), sway: (-0.014, 0, 0.008), from_r: 0.078, to_r: 0.039), toward: "wrist", join: Soft(0.03)),
             (bone: "wrist", skin: "main", shape: Ball(0.052), join: Soft(0.02)),
-            (bone: "wrist", skin: "horn", shape: Bough(to: (0.08, 0.04, 0.15), bow: (-0.033, 0.012, 0.015), from_r: 0.037, to_r: 0.004), at: (0, 0, 0.02)),
+            // A scaly cap over the wrist and raised joints at the folds.
+            (bone: "wrist", skin: "dark", shape: Egg((0.063, 0.033, 0.039)), at: (0, 0.035, 0.006), turn: (0, -24, 0)),
+            (bone: "knuckle{i}", times: "ribs", skin: "main", shape: Egg(("0.032 - i * 0.001", 0.027, 0.024)), turn: (0, "24 + gape * (i - 1)", 0), join: Soft(0.009)),
+            (bone: "wrist", skin: "horn", horn: 1, shape: Bough(to: (0.08, 0.04, 0.15), bow: (-0.033, 0.012, 0.015), from_r: 0.037, to_r: 0.004), at: (0, 0, 0.02)),
             (bone: "rib{i}", times: "ribs", skin: "main", shape: Bough(to: (0.1, 0, 0), bow: (0.012, 0.004, 0.014), from_r: "0.036 - 0.002 * i", to_r: "0.023 - 0.001 * i"), toward: "knuckle{i}"),
             (bone: "knuckle{i}", times: "ribs", skin: "main", shape: Bough(to: (0.1, 0, 0), bow: (0.017, 0.004, 0.008), from_r: 0.020, to_r: 0.008), toward: "tip{i}", join: Soft(0.012)),
             (bone: "knuckle1", skin: "horn", shape: Bough(to: (0.072, -0.014, 0.055), bow: (-0.007, 0, 0.016), from_r: 0.021, to_r: 0.003)),

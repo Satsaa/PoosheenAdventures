@@ -23,8 +23,8 @@
             (bone: "wisp", when: "grim < 1", skin: "main", shape: Limb(to: (0.09, -0.03, "-trail * 0.5"), from_r: "hw * 0.62", to_r: 0.025)),
             (bone: "veil", when: "grim < 1", skin: "main", shape: Limb(to: (0.04, -0.03, "-trail * 0.55"), from_r: "hw * 0.92", to_r: "hw * 0.62"), join: Soft(0.08)),
             (bone: "body", skin: "main", shape: Egg(("hw", "hd", "hh")), join: Soft(0.08)),
-            (bone: "arm", skin: "main", shape: Limb(to: ("0.10 + 0.08 * arms + 0.05 * grim", 0.12, "-0.04 - 0.06 * arms - 0.09 * grim"), from_r: "0.06 - 0.01 * grim", to_r: "0.085 - 0.045 * grim"), join: Soft(0.03)),
-            (bone: "hand", skin: "main", times: 3, shape: Limb(to: ("0.05 * (i - 2)", 0.03, "-0.08 - 0.03 * arms - 0.06 * grim"), from_r: "0.03 - 0.005 * grim", to_r: "0.012 - 0.006 * grim"), at: ("0.045 * (i - 2)", 0, -0.04), join: Soft(0.02)),
+            (bone: "arm", skin: "main", shape: Bough(bow: (0.012, -0.035, -0.027), to: ("0.10 + 0.08 * arms + 0.05 * grim", 0.12, "-0.04 - 0.06 * arms - 0.09 * grim"), from_r: "0.06 - 0.01 * grim", to_r: "0.085 - 0.045 * grim"), join: Soft(0.03)),
+            (bone: "hand", skin: "main", times: 3, shape: Bough(bow: ("0.009 * (i - 2)", "0.018 + 0.019 * grim", 0), to: ("0.05 * (i - 2)", 0.03, "-0.08 - 0.03 * arms - 0.06 * grim"), from_r: "0.03 - 0.005 * grim", to_r: "0.012 - 0.006 * grim"), at: ("0.045 * (i - 2)", 0, -0.04), join: Soft(0.02)),
         ],
         sockets: [
             (name: "raiment", bone: "body", takes: ["raiment"], dims: ("hw", "hd", "hh"), chance: "rank > 0"),

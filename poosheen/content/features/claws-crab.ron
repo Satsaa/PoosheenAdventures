@@ -7,10 +7,12 @@
         dials: [("arms", (0.8, 1.35))],
         bones: [(name: "arm"), (name: "hand", parent: "arm", at: ("0.20 * arms", 0.14, 0.05))],
         parts: [
-            (bone: "arm", skin: "dark", shape: Limb(to: ("0.20 * arms", 0.14, 0.05), from_r: 0.05, to_r: 0.05)),
+            (bone: "arm", skin: "dark", shape: Bough(bow: (0.023, -0.023, -0.03), to: ("0.20 * arms", 0.14, 0.05), from_r: 0.05, to_r: 0.05)),
             (bone: "hand", skin: "main", shape: Egg(("0.115 * arms", "0.10 * arms", "0.105 * arms")), at: (0.02, 0.04, 0.03)),
-            (bone: "hand", skin: "main", shape: Limb(to: (-0.03, 0.03, "0.15 * arms"), from_r: "0.06 * arms", to_r: 0.012), at: (0.07, 0.05, 0.07), join: Soft(0.02)),
-            (bone: "hand", skin: "main", shape: Limb(to: (0.03, 0.03, "0.13 * arms"), from_r: "0.05 * arms", to_r: 0.012), at: (-0.05, 0.05, 0.07), join: Soft(0.02)),
+            (bone: "hand", skin: "main", shape: Bough(bow: ("0.032 * arms", 0.016, "0.022 * arms"), to: (-0.03, 0.03, "0.15 * arms"), from_r: "0.06 * arms", to_r: 0.012), at: (0.07, 0.05, 0.07), join: Soft(0.02)),
+            (bone: "hand", skin: "main", shape: Bough(bow: ("-0.023 * arms", 0.008, "0.017 * arms"), to: (0.03, 0.03, "0.13 * arms"), from_r: "0.05 * arms", to_r: 0.012), at: (-0.05, 0.05, 0.07), join: Soft(0.02)),
+            (bone: "hand", when: "rank > 1", skin: "horn", shape: Bough(to: (-0.042, 0.007, 0.011), bow: (0, 0.006, -0.008), from_r: 0.018, to_r: 0.004), at: (0.070, 0.082, "0.07 + 0.096 * arms")),
+            (bone: "hand", when: "rank > 1", skin: "horn", shape: Bough(to: (0.037, 0.005, -0.009), bow: (0, 0.002, 0.007), from_r: 0.016, to_r: 0.005), at: (-0.042, 0.070, "0.07 + 0.077 * arms")),
         ],
     ),
 )

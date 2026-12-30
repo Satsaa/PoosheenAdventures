@@ -8,8 +8,8 @@
     sketch: (
         dials: [("horns", (0.85, 1.25))],
         parts: [
-            (skin: "horn", times: 2, shape: Limb(to: ("0.20 * horns", "(-0.10 + 0.06 * i) * horns", "0.13 * horns"), from_r: 0.040, to_r: 0.005), at: (0.02, "0.12 - 0.13 * i", 0.01), mirror: true),
-            (skin: "horn", shape: Limb(to: (0, "-0.16 * horns", "0.05 * horns"), from_r: 0.036, to_r: 0.005)),
+            (skin: "horn", times: 2, shape: Bough(bow: (-0.024, -0.025, 0.041), to: ("0.20 * horns", "(-0.10 + 0.06 * i) * horns", "0.13 * horns"), from_r: 0.040, to_r: 0.005), at: (0.02, "0.12 - 0.13 * i", 0.01), mirror: true),
+            (skin: "horn", shape: Bough(bow: (0, -0.009, -0.027), to: (0, "-0.16 * horns", "0.05 * horns"), from_r: 0.036, to_r: 0.005)),
         ],
     ),
 )

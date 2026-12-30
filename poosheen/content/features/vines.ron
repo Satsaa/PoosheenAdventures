@@ -9,9 +9,11 @@
             (name: "curl", role: "curl", parent: "arm", at: ("0.20 * arms", 0.03, "0.20 * arms")),
         ],
         parts: [
-            (bone: "arm", skin: "main", shape: Limb(to: ("0.20 * arms", 0.03, "0.20 * arms"), from_r: 0.05, to_r: 0.04)),
-            (bone: "curl", skin: "main", shape: Limb(to: ("0.10 * arms", 0.02, "0.15 * arms"), from_r: 0.04, to_r: 0.03), join: Soft(0.02)),
+            (bone: "arm", skin: "main", shape: Bough(bow: ("0.038 * arms", -0.024, "-0.043 * arms"), to: ("0.20 * arms", 0.03, "0.20 * arms"), from_r: 0.05, to_r: 0.04)),
+            (bone: "curl", skin: "main", shape: Bough(bow: ("-0.035 * arms", 0.022, "0.026 * arms"), to: ("0.10 * arms", 0.02, "0.15 * arms"), from_r: 0.04, to_r: 0.03), join: Soft(0.02)),
             (bone: "curl", skin: "leaf", shape: Blade(half: 0.08, length: 0.20, thick: 0.025, bend: 0.04), at: ("0.09 * arms", 0.02, "0.13 * arms"), turn: (0, 30, 0)),
+            (bone: "curl", when: "rank > 1", skin: "horn", shape: Bough(to: (-0.065, 0.02, -0.045), bow: (-0.012, 0, 0.022), from_r: 0.027, to_r: 0.004)),
+            (bone: "curl", when: "rank > 1", skin: "pale", shape: Bough(to: (0, 0.036, 0.19), bow: (0, -0.010, 0), from_r: 0.017, to_r: 0.006), at: ("0.09 * arms", 0.043, "0.13 * arms"), turn: (0, 30, 0)),
         ],
     ),
 )

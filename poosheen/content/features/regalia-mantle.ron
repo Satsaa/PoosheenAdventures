@@ -5,10 +5,10 @@
     words: ["cloaked"],
     names: ["Cloaked", "Carrion"],
     sketch: (
-        skins: [("plume", (like: "dark"))],
+        skins: [("plume", (like: "dark", grain: Fur(0.042)))],
         parts: [
-            (bone: "@", skin: "plume", times: 9, shape: Limb(to: ("hx * 0.85 * cos(i * 22.5 + 157)", "-hy * 0.10 + hy * 0.4 * sin(i * 22.5 + 157)", "-hz * (0.85 + 0.25 * (i % 2))"), from_r: "hx * 0.24", to_r: 0.012), at: ("hx * 0.78 * cos(i * 22.5 + 157)", "hy * 0.65 * sin(i * 22.5 + 157)", "hz * 0.62")),
-            (bone: "@", skin: "plume", times: 7, shape: Limb(to: ("hx * 0.70 * cos(i * 30 + 150)", "hy * 0.35 * sin(i * 30 + 150)", "hz * (0.30 + 0.22 * (i % 2))"), from_r: "hx * 0.20", to_r: 0.010), at: ("hx * 0.68 * cos(i * 30 + 150)", "hy * 0.55 * sin(i * 30 + 150)", "hz * 0.66")),
+            (bone: "@", skin: "plume", times: 9, shape: Bough(bow: ("hx * 0.18 * cos(i * 22.5 + 157)", "hy * 0.13 * sin(i * 22.5 + 157)", "hz * 0.11"), to: ("hx * 0.85 * cos(i * 22.5 + 157)", "-hy * 0.10 + hy * 0.4 * sin(i * 22.5 + 157)", "-hz * (0.85 + 0.25 * (i % 2))"), from_r: "hx * 0.24", to_r: 0.012), at: ("hx * 0.78 * cos(i * 22.5 + 157)", "hy * 0.65 * sin(i * 22.5 + 157)", "hz * 0.62")),
+            (bone: "@", skin: "plume", times: 7, shape: Bough(bow: ("hx * 0.06 * cos(i * 30 + 150)", "hy * 0.11 * sin(i * 30 + 150)", "-hz * 0.075"), to: ("hx * 0.70 * cos(i * 30 + 150)", "hy * 0.35 * sin(i * 30 + 150)", "hz * (0.30 + 0.22 * (i % 2))"), from_r: "hx * 0.20", to_r: 0.010), at: ("hx * 0.68 * cos(i * 30 + 150)", "hy * 0.55 * sin(i * 30 + 150)", "hz * 0.66")),
         ],
     ),
 )

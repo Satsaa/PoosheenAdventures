@@ -5,10 +5,11 @@
     breaks: false,
     sketch: (
         dials: [("horns", (0.85, 1.25))],
+        skins: [("fin", (like: "accent", grain: Leather(0.041)))],
         parts: [
-            (skin: "accent", shape: Limb(to: ("0.10 * horns", "-0.13 * horns", 0.02), from_r: 0.030, to_r: 0.042), mirror: true),
-            (skin: "accent", shape: Limb(to: ("-0.09 * horns", "-0.17 * horns", 0.02), from_r: 0.042, to_r: 0.006), at: ("0.10 * horns", "-0.13 * horns", 0.02), mirror: true, join: Soft(0.03)),
-            (skin: "accent", shape: Limb(to: (0, "-0.29 * horns", 0.04), from_r: 0.040, to_r: 0.012), join: Soft(0.03)),
+            (skin: "fin", shape: Web(a: ("0.13 * horns", "-0.10 * horns", 0.02), b: (0, "-0.29 * horns", 0.04), thick: 0.019, sag: 0.12), mirror: true),
+            (skin: "main", shape: Bough(to: ("0.14 * horns", "-0.105 * horns", 0.02), bow: (0.017, 0.02, 0.007), from_r: 0.034, to_r: 0.005), mirror: true),
+            (skin: "horn", shape: Bough(to: (0, "-0.32 * horns", 0.05), bow: (0, 0, -0.016), from_r: 0.035, to_r: 0.004)),
         ],
     ),
 )

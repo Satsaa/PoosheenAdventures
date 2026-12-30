@@ -19,7 +19,7 @@
         lets: [("waist_z", "r")],
         marks: [
             // Belly plates, from the ribs down into the coils.
-            (bone: "waist", times: 5, skin: "pale", shape: Egg(("r * (0.86 - 0.05 * i)", 0.16, 0.034)), at: (0, "r * 0.95 + 0.02", "-r * 0.5 + 0.080 * i")),
+            (bone: "waist", times: 5, skin: "pale", shape: Egg(("r * (0.86 - 0.05 * i)", 0.16, 0.039)), at: (0, "r * 0.95 + 0.02", "-r * 0.5 + 0.080 * i"), turn: ("4 * (3 - i)", 0, 0)),
         ],
         sockets: [
             (name: "shroud", bone: "seg0", at: (0, 0, "-r"), takes: ["shroud"], dims: ("r * 2.2 + 0.10", "r * 2.2 + 0.10", "r + up_bh * 2.4 + up_hh"), chance: 0),

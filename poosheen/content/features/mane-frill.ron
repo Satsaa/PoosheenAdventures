@@ -1,13 +1,21 @@
-// Skin stretched between spines, to look bigger than it is.
+// The pleats meet behind the skull. The tips of the rays stand proud of the skin.
 (
     slot: "mane",
     fit: (weight: 1.4, only: ["coldblood"]),
     names: ["Frilled"],
     sketch: (
-        bones: [(name: "frill", role: "crest", at: (0, "-hy * 0.5", 0))],
+        skins: [("web", (like: "accent", grain: Leather(0.048)))],
+        bones: [(name: "frill", role: "crest", at: (0, "-hy * 0.5", "hz * 0.15"))],
         parts: [
-            (bone: "frill", skin: "accent", shape: Egg(("hx * 1.5", 0.045, "hz * 1.5")), at: (0, 0, "hz * 0.15")),
-            (bone: "frill", skin: "horn", times: 7, shape: Limb(to: ("hx * 1.62 * cos(i * 30 - 30)", 0, "hz * 1.62 * sin(i * 30 - 30)"), from_r: 0.03, to_r: 0.012), at: (0, 0.02, "hz * 0.15")),
+            (bone: "frill", skin: "web", times: 12, shape: Web(
+                a: ("hx * 1.52 * cos(i * 30)", "-hy * 0.32", "hz * 1.46 * sin(i * 30)"),
+                b: ("hx * 1.52 * cos(i * 30 + 30)", "-hy * 0.32", "hz * 1.46 * sin(i * 30 + 30)"), thick: 0.016, sag: 0.28)),
+            (bone: "frill", skin: "horn", times: 12, shape: Bough(
+                to: ("hx * 1.62 * cos(i * 30)", "-hy * 0.38", "hz * 1.55 * sin(i * 30)"),
+                bow: ("hx * 0.08 * sin(i * 30)", 0.014, "-hz * 0.08 * cos(i * 30)"), from_r: 0.026, to_r: 0.005)),
+        ],
+        marks: [
+            (bone: "frill", skin: "dark", times: 12, shape: Egg(("hx * 0.12", 0.07, "hz * 0.12")), at: ("hx * 1.16 * cos(i * 30 + 15)", "-hy * 0.24", "hz * 1.10 * sin(i * 30 + 15)")),
         ],
     ),
 )

@@ -6,13 +6,15 @@
     names: ["Fallen"],
     light: (color: 0xffd0a0, reach: 3.0, power: 0.6),
     sketch: (
-        skins: [("ring", (like: "trim")), ("ray", (like: "glare", glow: 0.9))],
+        skins: [("ring", (like: "trim", grain: Hammered(0.049))), ("ray", (like: "glare", glow: 0.9))],
         bones: [(name: "ring", role: "halo", at: (0, "-hy * 0.75", "hz * 0.85"))],
         lets: [("r", "max(hx, hz) * 0.95 + 0.06")],
         parts: [
             // Not closed: a piece has come out of it.
-            (bone: "ring", skin: "ring", times: 13, shape: Limb(to: ("r * (cos(i * 23 + 83) - cos(i * 23 + 60))", 0, "r * (sin(i * 23 + 83) - sin(i * 23 + 60))"), from_r: 0.030, to_r: 0.030), at: ("r * cos(i * 23 + 60)", 0, "r * sin(i * 23 + 60)"), join: Soft(0.01)),
-            (bone: "ring", skin: "ray", times: 6, shape: Limb(to: ("(0.13 + 0.07 * (i % 2)) * cos(i * 46 + 65)", 0, "(0.13 + 0.07 * (i % 2)) * sin(i * 46 + 65)"), from_r: 0.030, to_r: 0.005), at: ("(r + 0.03) * cos(i * 46 + 65)", 0, "(r + 0.03) * sin(i * 46 + 65)")),
+            (bone: "ring", skin: "ring", times: 13, shape: Bough(bow: ("0.020 * r * cos(i * 23 + 71.5)", 0, "0.020 * r * sin(i * 23 + 71.5)"), to: ("r * (cos(i * 23 + 83) - cos(i * 23 + 60))", 0, "r * (sin(i * 23 + 83) - sin(i * 23 + 60))"), from_r: 0.030, to_r: 0.030), at: ("r * cos(i * 23 + 60)", 0, "r * sin(i * 23 + 60)"), join: Soft(0.01)),
+            (bone: "ring", skin: "ray", times: 6, shape: Bough(bow: ("-0.032 * sin(i * 46 + 65)", -0.012, "0.032 * cos(i * 46 + 65)"), to: ("(0.13 + 0.07 * (i % 2)) * cos(i * 46 + 65)", 0, "(0.13 + 0.07 * (i % 2)) * sin(i * 46 + 65)"), from_r: 0.030, to_r: 0.005), at: ("(r + 0.03) * cos(i * 46 + 65)", 0, "(r + 0.03) * sin(i * 46 + 65)")),
+            (bone: "ring", skin: "ring", times: 6, shape: Egg((0.051, 0.038, 0.045)), at: ("r * cos(i * 46 + 65)", 0, "r * sin(i * 46 + 65)")),
+            (bone: "ring", skin: "ray", times: 6, shape: Ball(0.020), at: ("r * cos(i * 46 + 65)", 0.032, "r * sin(i * 46 + 65)")),
         ],
     ),
 )

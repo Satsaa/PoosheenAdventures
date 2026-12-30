@@ -6,13 +6,17 @@
     sketch: (
         dials: [("wings", (0.85, 1.25))],
         lets: [("w", "0.32 * wings")],
-        skins: [("sail", (like: "accent"))],
+        skins: [("sail", (like: "accent", grain: Fur(0.032)))],
         bones: [(name: "wing", at: ("hx * 0.7", 0, 0.02)), (name: "wingtip", parent: "wing", at: (0, 0.01, -0.08))],
         parts: [
             (bone: "wingtip", skin: "sail", shape: Egg(("w * 0.46", 0.025, "w * 0.40")), at: ("w * 0.40", 0, "-w * 0.22"), turn: (0, 28, 0)),
             (bone: "wing", skin: "sail", shape: Egg(("w * 0.68", 0.025, "w * 0.46")), at: ("w * 0.60", 0, "w * 0.34"), turn: (0, -32, 0)),
         ],
         marks: [
+            // Veins stay in the same plane as each moving lobe.
+            (bone: "wing", skin: "dark", times: 5, shape: Bough(to: ("w * (1.0 - 0.06 * abs(i - 3))", 0, "w * (0.015 + 0.174 * i)"), bow: (0, 0, "-w * 0.08"), from_r: 0.034, to_r: 0.024)),
+            (bone: "wingtip", skin: "dark", times: 3, shape: Bough(to: ("w * (0.86 - 0.107 * i)", 0, "-w * 0.19 * i"), bow: (0, 0, "-w * 0.047"), from_r: 0.034, to_r: 0.024)),
+            (bone: "wing", skin: "pale", shape: Ball("w * 0.23"), at: ("w * 0.72", 0, "w * 0.42")),
             (bone: "wing", skin: "eye", shape: Ball("w * 0.17"), at: ("w * 0.72", 0, "w * 0.42")),
             (bone: "wing", skin: "white", shape: Ball("w * 0.075"), at: ("w * 0.72", 0, "w * 0.42")),
             (bone: "wingtip", skin: "dark", shape: Ball("w * 0.13"), at: ("w * 0.46", 0, "-w * 0.28")),

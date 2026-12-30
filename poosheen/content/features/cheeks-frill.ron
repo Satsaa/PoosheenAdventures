@@ -7,9 +7,21 @@
     breaks: false,
     sketch: (
         dials: [("horns", (0.85, 1.25))],
+        lets: [("fan", "0.95 * horns")],
+        skins: [("web", (like: "accent", grain: Leather(0.058)))],
         parts: [
-            (skin: "accent", times: 3, shape: Web(a: ("(0.20 - 0.01 * i) * horns", -0.10, "0.14 - 0.10 * i"), b: ("(0.19 - 0.01 * i) * horns", -0.10, "0.04 - 0.10 * i - hz * 0.20"), thick: 0.014, sag: 0.34), at: ("hx * 0.72", "-hy * 0.35", "hz * (0.25 - 0.20 * i)"), mirror: true),
-            (skin: "horn", times: 4, shape: Bough(bow: (0.014, 0.003, "0.018 - 0.007 * i"), to: ("(0.21 - 0.01 * i) * horns", -0.10, "0.14 - 0.10 * i"), from_r: 0.022, to_r: 0.005), at: ("hx * 0.72", "-hy * 0.35", "hz * (0.25 - 0.20 * i)"), mirror: true),
+            (skin: "web", times: 3, shape: Web(
+                a: ("(0.28 - 0.018 * i - 0.029 * (i - 2) * (i - 2)) * fan", "(-0.18 + 0.020 * i) * fan", "(0.26 - 0.144 * i) * fan"),
+                b: ("(0.28 - 0.018 * (i + 1) - 0.029 * ((i + 1) - 2) * ((i + 1) - 2)) * fan", "(-0.18 + 0.020 * (i + 1)) * fan", "(0.26 - 0.144 * (i + 1)) * fan"), thick: 0.015, sag: 0.45),
+                at: ("hx * 0.71", "-hy * 0.30", "-hz * 0.06"), mirror: true),
+            (skin: "horn", times: 4, shape: Bough(
+                to: ("(0.28 - 0.018 * i - 0.029 * (i - 2) * (i - 2)) * horns", "(-0.18 + 0.020 * i) * horns", "(0.26 - 0.144 * i) * horns"),
+                bow: (0.030, 0.014, "0.038 - 0.010 * i"), from_r: 0.025, to_r: 0.004),
+                at: ("hx * 0.71", "-hy * 0.30", "-hz * 0.06"), mirror: true),
+            (skin: "main", shape: Egg(("hx * 0.30", "hy * 0.33", "hz * 0.48")), at: ("hx * 0.76", "-hy * 0.30", "-hz * 0.08"), mirror: true, join: Soft(0.016)),
+            // Pale eyespots between the rays, broadest in the first fold.
+            (skin: "pale", times: 3, when: "rank > 1", shape: Egg(("0.018 - 0.002 * i", 0.012, "0.023 - 0.003 * i")),
+                at: ("hx * 0.71 + 0.012 + 0.60 * (0.28 - 0.018 * (i + 0.5) - 0.029 * ((i + 0.5) - 2) * ((i + 0.5) - 2)) * fan", "-hy * 0.30 + 0.60 * (-0.18 + 0.020 * (i + 0.5)) * fan", "-hz * 0.06 + 0.60 * (0.26 - 0.144 * (i + 0.5)) * fan"), turn: (0, "20 * (2 - i)", -30), mirror: true),
         ],
     ),
 )

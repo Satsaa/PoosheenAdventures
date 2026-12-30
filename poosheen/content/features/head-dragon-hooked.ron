@@ -8,12 +8,14 @@
         bones: [(name: "jaw", at: (0, "hd * 0.15", "-hh * 0.60"), turn: (-12, 0, 0))],
         parts: [
             (bone: "@", skin: "main", shape: Egg(("hw", "hd", "hh")), join: Soft(0.04)),
-            (bone: "@", skin: "horn", shape: Limb(to: (0, "sn", -0.02), from_r: "hw * 0.72", to_r: "hw * 0.44"), at: (0, "hd * 0.50", "-hh * 0.02")),
-            (bone: "@", skin: "horn", shape: Limb(to: (0, 0.07, -0.13), from_r: "hw * 0.44", to_r: 0.008), at: (0, "hd * 0.50 + sn", "-hh * 0.02 - 0.02"), join: Soft(0.02)),
-            (bone: "@", skin: "dark", shape: Limb(to: ("-hw * 0.40", "hd * 0.70", "-hh * 0.30"), from_r: 0.046, to_r: 0.014), at: ("hw * 0.76", "-hd * 0.10", "hh * 0.70"), mirror: true),
-            (bone: "jaw", skin: "horn", shape: Limb(to: (0, "hd * 0.35 + sn * 0.85", 0), from_r: "hw * 0.56", to_r: "hw * 0.20")),
+            (bone: "@", skin: "horn", shape: Bough(bow: (0, 0.002, 0.017), to: (0, "sn", -0.02), from_r: "hw * 0.72", to_r: "hw * 0.44"), at: (0, "hd * 0.50", "-hh * 0.02")),
+            (bone: "@", skin: "horn", shape: Bough(bow: (0, 0.028, 0.024), to: (0, 0.07, -0.13), from_r: "hw * 0.44", to_r: 0.008), at: (0, "hd * 0.50 + sn", "-hh * 0.02 - 0.02"), join: Soft(0.02)),
+            (bone: "@", skin: "dark", shape: Bough(bow: (0.012, 0, 0.021), to: ("-hw * 0.40", "hd * 0.70", "-hh * 0.30"), from_r: 0.046, to_r: 0.014), at: ("hw * 0.76", "-hd * 0.10", "hh * 0.70"), mirror: true),
+            (bone: "jaw", skin: "horn", shape: Bough(bow: (0, 0, -0.017), to: (0, "hd * 0.35 + sn * 0.85", 0), from_r: "hw * 0.56", to_r: "hw * 0.20")),
         ],
         marks: [
+            // Scutes on the bridge, with a shorter one at the tip.
+            (bone: "@", times: 3, skin: "dark", shape: Egg(("hw * (0.32 - 0.052 * i)", "sn * 0.053", 0.055)), at: (0, "hd * 0.65 + sn * 0.21 * i", "hh * (0.70 - 0.12 * i)")),
             (bone: "@", skin: "eye", shape: Egg((0.022, 0.05, 0.012)), at: ("hw * 0.40", "hd * 0.55 + sn * 0.75", "hh * 0.20"), mirror: true, keep: true),
             (bone: "jaw", skin: "mouth", shape: Box(("hw", "sn * 1.4", 0.030), 0), at: (0, "sn", "hw * 0.40")),
         ],

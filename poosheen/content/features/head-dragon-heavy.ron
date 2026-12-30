@@ -8,14 +8,16 @@
         bones: [(name: "jaw", at: (0, "hd * 0.10", "-hh * 0.66"), turn: (-7, 0, 0))],
         parts: [
             (bone: "@", skin: "main", shape: Egg(("hw", "hd", "hh")), join: Soft(0.04)),
-            (bone: "@", skin: "main", shape: Limb(to: (0, "sn", -0.03), from_r: "hw * 0.70", to_r: "hw * 0.62"), at: (0, "hd * 0.45", "-hh * 0.10"), join: Soft(0.03)),
-            (bone: "@", skin: "horn", shape: Limb(to: (0, -0.05, 0.10), from_r: 0.045, to_r: 0.006), at: (0, "hd * 0.45 + sn", "hh * 0.34")),
-            (bone: "@", skin: "horn", shape: Limb(to: ("-hw * 0.50", "hd * 0.75", "-hh * 0.34"), from_r: 0.050, to_r: 0.018), at: ("hw * 0.80", "-hd * 0.05", "hh * 0.66"), mirror: true),
-            (bone: "jaw", skin: "main", shape: Limb(to: (0, "hd * 0.40 + sn", 0.01), from_r: "hw * 0.74", to_r: "hw * 0.58")),
-            (bone: "jaw", skin: "white", times: 3, shape: Limb(to: (0.012, 0.02, "0.12 - 0.026 * i"), from_r: 0.026, to_r: 0.004), at: ("hw * (0.40 + 0.07 * i)", "hd * 0.52 + sn * (1.02 - 0.34 * (i - 1))", "hw * 0.36"), mirror: true),
-            (bone: "jaw", skin: "horn", times: 3, shape: Limb(to: (0.05, -0.02, -0.055), from_r: 0.028, to_r: 0.005), at: ("hw * 0.58", "hd * 0.05 + 0.09 * i", "-hw * 0.24"), mirror: true),
+            (bone: "@", skin: "main", shape: Bough(bow: (0, 0, 0.008), to: (0, "sn", -0.03), from_r: "hw * 0.70", to_r: "hw * 0.62"), at: (0, "hd * 0.45", "-hh * 0.10"), join: Soft(0.03)),
+            (bone: "@", skin: "horn", shape: Bough(bow: (0, 0.023, 0.006), to: (0, -0.05, 0.10), from_r: 0.045, to_r: 0.006), at: (0, "hd * 0.45 + sn", "hh * 0.34")),
+            (bone: "@", skin: "horn", shape: Bough(bow: (0.013, -0.004, 0.023), to: ("-hw * 0.50", "hd * 0.75", "-hh * 0.34"), from_r: 0.050, to_r: 0.018), at: ("hw * 0.80", "-hd * 0.05", "hh * 0.66"), mirror: true),
+            (bone: "jaw", skin: "main", shape: Bough(bow: (0, 0, -0.016), to: (0, "hd * 0.40 + sn", 0.01), from_r: "hw * 0.74", to_r: "hw * 0.58")),
+            (bone: "jaw", skin: "white", times: 3, shape: Bough(bow: (0.009, 0.007, 0.004), to: (0.012, 0.02, "0.12 - 0.026 * i"), from_r: 0.026, to_r: 0.004), at: ("hw * (0.40 + 0.07 * i)", "hd * 0.52 + sn * (1.02 - 0.34 * (i - 1))", "hw * 0.36"), mirror: true),
+            (bone: "jaw", skin: "horn", times: 3, shape: Bough(bow: (0.014, 0.004, 0.009), to: (0.05, -0.02, -0.055), from_r: 0.028, to_r: 0.005), at: ("hw * 0.58", "hd * 0.05 + 0.09 * i", "-hw * 0.24"), mirror: true),
         ],
         marks: [
+            // Scutes on the bridge, with a shorter one at the tip.
+            (bone: "@", times: 3, skin: "dark", shape: Egg(("hw * (0.32 - 0.052 * i)", "sn * 0.053", 0.055)), at: (0, "hd * 0.65 + sn * 0.21 * i", "hh * (0.70 - 0.12 * i)")),
             (bone: "@", skin: "eye", shape: Egg((0.024, 0.05, 0.016)), at: ("hw * 0.28", "hd * 0.45 + sn + hw * 0.56", "hh * 0.02 - 0.02"), mirror: true, keep: true),
             (bone: "jaw", skin: "mouth", shape: Box(("hw", "sn * 1.6", 0.030), 0), at: (0, "sn * 1.2", "hw * 0.62")),
         ],
