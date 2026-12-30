@@ -26,6 +26,7 @@ pub struct Baker<'a> {
     pace: f32,
     grain_px: u16,
     grain_lod: Option<f32>,
+    eye_snap: crate::face::EyeSnap,
 }
 
 /// The room a clip needs in one view, the same for all its drawings.
@@ -64,6 +65,15 @@ pub struct Drawing {
     pub lines: Vec<Option<Line>>,
 }
 
+/// A preview of the grain at the four quadrant centres of one projected
+/// pixel. The geometry, material and depth all come from its centre ray.
+#[derive(Clone, Copy)]
+pub struct TextureQuad {
+    pub piece: usize,
+    pub skin: usize,
+    pub taps: [Texel; 4],
+}
+
 impl<'a> Baker<'a> {
     pub fn new(model: &'a Model, px: u16) -> Self {
         Self {
@@ -74,6 +84,7 @@ impl<'a> Baker<'a> {
             pace: 1.0,
             grain_px: px,
             grain_lod: None,
+            eye_snap: Default::default(),
         }
     }
 
@@ -81,6 +92,17 @@ impl<'a> Baker<'a> {
     #[must_use]
     pub const fn paced(mut self, pace: f32) -> Self {
         self.pace = pace;
+        self
+    }
+
+    /// Optional eye controls. Zero degrees preserves continuous
+    /// rotation. Position snapping applies to the screen-space centre.
+    #[must_use]
+    pub fn eye_snap(mut self, degrees: f32, pixels: bool) -> Self {
+        self.eye_snap = crate::face::EyeSnap {
+            degrees: degrees.clamp(0., 45.),
+            pixels,
+        };
         self
     }
 
@@ -323,7 +345,38 @@ impl<'a> Baker<'a> {
         seen
     }
 
+    /// Stream one clip for texture experiments. Never reuse an earlier
+    /// resolved drawing just because the pose happens to repeat.
+    pub fn texture_preview(
+        &self,
+        clip: &str,
+        view: Dir8,
+        mut visit: impl FnMut(&Bitmap, &[Option<TextureQuad>]),
+    ) {
+        let Some(c) = self.clip(clip) else { return };
+        let view = self.view(view);
+        let frame = self.frame(c, view);
+        let bounds = room(&frame);
+        let mut quads = vec![None; usize::from(bounds.w) * usize::from(bounds.h)];
+        for f in 0..self.many(c) {
+            quads.fill(None);
+            let d = self.draw_samples(c, f, view, frame, Some(&mut quads));
+            visit(&d.bitmap, &quads);
+        }
+    }
+
     fn drawing(&self, clip: &Clip, number: u16, view: Dir8, frame: Frame) -> Drawing {
+        self.draw_samples(clip, number, view, frame, None)
+    }
+
+    fn draw_samples(
+        &self,
+        clip: &Clip,
+        number: u16,
+        view: Dir8,
+        frame: Frame,
+        mut quads: Option<&mut [Option<TextureQuad>]>,
+    ) -> Drawing {
         let (joints, solids) = self.solids(clip, number, view);
         let skin = |s: &Solid| {
             s.pieces
@@ -380,7 +433,12 @@ impl<'a> Baker<'a> {
                 bitmap.texels[i] = match (lines[i], top[i]) {
                     (_, Some(s)) if beyond(usize::from(s), x, y) => Texel::default(),
                     (Some(d), here) => paint.line(d, here.map(|h| (usize::from(h), x, y))),
-                    (None, Some(s)) => paint.surface(usize::from(s), x, y),
+                    (None, Some(s)) => paint.surface(
+                        usize::from(s),
+                        x,
+                        y,
+                        quads.as_deref_mut().map(|q| &mut q[i]),
+                    ),
                     (None, None) => Texel::default(),
                 };
                 i += 1;
@@ -399,6 +457,7 @@ impl<'a> Baker<'a> {
             frame,
             &mut bitmap,
             &mut lines,
+            quads,
         );
         Drawing { bitmap, lines }
     }
@@ -433,10 +492,11 @@ impl<'a> Baker<'a> {
         frame: Frame,
         bitmap: &mut Bitmap,
         lines: &mut [Option<Line>],
+        mut quads: Option<&mut [Option<TextureQuad>]>,
     ) {
         // Clip at the actual surface under each pixel. A muzzle may belong to
         // the same solid as the skull, yet be well in front of an eye.
-        let mut stamps = stamps(self.model, joints, self.camera, self.px);
+        let mut stamps = stamps(self.model, joints, self.camera, self.px, self.eye_snap);
         for s in &mut stamps {
             let (on, middle, within) = (s.on, s.middle, s.within);
             s.clip(|(x, y)| {
@@ -479,6 +539,10 @@ impl<'a> Baker<'a> {
                 let i = frame.index(p.at.0, p.at.1).expect("clipped mark");
                 let skin = &self.model.skins[p.skin];
                 lines[i] = None;
+                // Stamped eyes, teeth and other marks replace the surface.
+                if let Some(q) = &mut quads {
+                    q[i] = None;
+                }
                 let texel = &mut bitmap.texels[i];
                 texel.ramp = skin.ramp.index.to_le_bytes();
                 texel.tone = p.tone;
@@ -624,7 +688,7 @@ impl Paint<'_> {
         if let Line::Seam | Line::Fold = d.line {
             // Nothing is behind a pinhole: it is closed with what is around it.
             let (s, x, y) = here.unwrap_or((d.solid, d.x, d.y));
-            let mut t = self.surface(s, x, y);
+            let mut t = self.surface(s, x, y, None);
             let down = if d.line == Line::Seam { 2.0 } else { 1.5 };
             t.tone = (f32::from(t.tone) - down * STEP).max(0.0) as u8;
             t.shine = 0;
@@ -636,11 +700,17 @@ impl Paint<'_> {
             shine: 0,
             polish: 0,
             glow: 0,
-            ..self.surface(d.solid, d.x, d.y)
+            ..self.surface(d.solid, d.x, d.y, None)
         }
     }
 
-    fn surface(&self, s: usize, x: i32, y: i32) -> Texel {
+    fn surface(
+        &self,
+        s: usize,
+        x: i32,
+        y: i32,
+        mut quad: Option<&mut Option<TextureQuad>>,
+    ) -> Texel {
         let camera = self.baker.camera;
         let solid = &self.solids[s];
         let away = camera.away();
@@ -684,9 +754,11 @@ impl Paint<'_> {
             for (on, painted, mark) in &self.marks {
                 if *on == m.bone && mark.distance(mark.inside(world)) <= 0.0 {
                     skin = *painted;
+                    quad = None;
                 }
             }
         }
+        let skin_id = skin;
         let skin = &self.baker.model.skins[skin];
         let mut tone = 128.0;
         if skin.pressed {
@@ -717,23 +789,7 @@ impl Paint<'_> {
                 tone += (0.5 - deep) * 1.2 * skin.polish * STEP;
             }
         }
-        if let Some(grain) = skin.grain {
-            let position = placed.inside(world);
-            let facing = placed.way_in(normal);
-            let pixel = 1.0 / (camera.px * placed.scale)
-                * (f32::from(self.baker.px) / f32::from(self.baker.grain_px));
-            let r = match self.baker.grain_lod {
-                None => relief(grain, &placed.shape, position, facing, pixel),
-                Some(lod) => {
-                    crate::grain::trilinear(grain, &placed.shape, position, facing, pixel, lod)
-                }
-            };
-            tone += r.tone * STEP;
-            if r.lean != [0.0; 3] {
-                normal = unit(add(normal, placed.way_out(r.lean)));
-            }
-        }
-        Texel {
+        let base = Texel {
             ramp: ramp(skin, world, self.time),
             tone: tone.clamp(0.0, 255.0) as u8,
             cover: Cover::Full,
@@ -748,6 +804,47 @@ impl Paint<'_> {
             glow: byte(skin.glow),
             // Models that show more of their front are as deep as they are, not as they look.
             deep: (through * -away[1] * camera.px).round().clamp(1.0, 255.0) as u8,
+        };
+        let Some(grain) = skin.grain else {
+            return base;
+        };
+        let position = placed.inside(world);
+        let facing = placed.way_in(normal);
+        let pixel = 1.0 / (camera.px * placed.scale)
+            * (f32::from(self.baker.px) / f32::from(self.baker.grain_px));
+        let textured = |at| {
+            let r = match self.baker.grain_lod {
+                None => relief(grain, &placed.shape, at, facing, pixel),
+                Some(lod) => crate::grain::trilinear(grain, &placed.shape, at, facing, pixel, lod),
+            };
+            let n = if r.lean == [0.; 3] {
+                normal
+            } else {
+                unit(add(normal, placed.way_out(r.lean)))
+            };
+            Texel {
+                tone: (tone + r.tone * STEP).clamp(0., 255.) as u8,
+                normal: n.map(|v| (128.0 + v * 127.0).round() as u8),
+                ..base
+            }
+        };
+        if let Some(dst) = quad {
+            // Intersect quarter-pixel rays with the local tangent plane.
+            // Bound the footprint at a grazing angle instead of reaching
+            // across the model. Only the texture coordinates are offset.
+            let step = 0.25 / camera.px;
+            let denom = dot(away, normal).min(-0.2);
+            let taps = [(-1., -1.), (1., -1.), (-1., 1.), (1., 1.)].map(|(dx, dy)| {
+                let v = [dx * step, 0., dy * step * camera.rise()];
+                let tangent = add(v, mul(away, -dot(v, normal) / denom));
+                textured(add(position, placed.way_in(tangent)))
+            });
+            *dst = Some(TextureQuad {
+                piece: m.piece,
+                skin: skin_id,
+                taps,
+            });
         }
+        textured(position)
     }
 }

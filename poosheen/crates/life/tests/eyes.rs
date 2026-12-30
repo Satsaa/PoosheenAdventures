@@ -513,3 +513,76 @@ fn short_slit_follows_the_diagonal_without_filling_the_corner() {
         assert_eq!(lit.len(), 5);
     }
 }
+
+// Exercise both controls independently. A small roll and a fraction of a
+// pixel of drift should not move the locked design. A larger tilt must.
+#[test]
+fn eye_rotation_and_position_can_hold_independently() {
+    fn frame(roll: f32, offset: f32, step: f32, snap: bool) -> Mask {
+        let m = plate(Gaze::Slit, 10., 8., 0., roll, offset);
+        pixels(
+            &Baker::new(&m, 32)
+                .eye_snap(step, snap)
+                .bake("idle", 0, Dir8::S),
+            1,
+        )
+    }
+    let base = frame(0., 0., 15., true);
+    assert!(!base.is_empty());
+    assert_eq!(frame(-6., 0., 15., false), frame(6., 0., 15., false));
+    assert_ne!(frame(-6., 0., 0., true), frame(6., 0., 0., true));
+    assert_eq!(frame(3., -0.4, 0., true), frame(3., 0.4, 0., true));
+    assert_ne!(frame(3., -0.4, 15., false), frame(3., 0.4, 15., false));
+    assert_eq!(frame(-6., -0.4, 15., true), base);
+    assert_eq!(frame(6., 0.4, 15., true), base);
+    assert_ne!(frame(9., 0., 15., true), base);
+    assert_ne!(frame(0., 0.6, 15., true), base);
+}
+
+/// Optional mask strips for the interactive angle and pixel controls.
+/// Run with EYE_MOTION pointing at the desired output file.
+#[test]
+#[ignore = "exports the motion comparison"]
+fn export_eye_motion() {
+    use std::io::{BufWriter, Write};
+    let mut out =
+        BufWriter::new(std::fs::File::create(std::env::var_os("EYE_MOTION").unwrap()).unwrap());
+    for (name, gaze) in [("cut", Gaze::Slit), ("pupil", Gaze::Scowl)] {
+        for (motion, tilt, drift) in [("micro", 6., 0.4), ("tilt", 35., 0.), ("move", 0., 1.4)] {
+            for step in (0..=45).step_by(5) {
+                for snap in [false, true] {
+                    for f in 0..40 {
+                        let t = std::f32::consts::TAU * f as f32 / 40.;
+                        let (angle, shift) = (tilt * t.sin(), drift * (t * 2.).sin());
+                        let m = plate(gaze, 10., 8., 0., angle, shift);
+                        let b =
+                            Baker::new(&m, 32)
+                                .eye_snap(step as f32, snap)
+                                .bake("idle", 0, Dir8::S);
+                        let lit = pixels(&b, 1);
+                        let dark = pixels(&b, 2);
+                        assert!(!lit.is_empty());
+                        let mask: String = (-8..10)
+                            .flat_map(|y| (-9..9).map(move |x| (x, y)))
+                            .map(|p| {
+                                if lit.contains(&p) {
+                                    'i'
+                                } else if dark.contains(&p) {
+                                    'd'
+                                } else {
+                                    '.'
+                                }
+                            })
+                            .collect();
+                        writeln!(
+                            out,
+                            "{name} {motion} {step} {} {f} {angle:.2} {shift:.3} {mask}",
+                            u8::from(snap)
+                        )
+                        .unwrap();
+                    }
+                }
+            }
+        }
+    }
+}

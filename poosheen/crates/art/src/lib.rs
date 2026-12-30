@@ -29,7 +29,7 @@ pub mod vec;
 mod web;
 mod whole;
 
-pub use bake::{Baker, Drawing, Fire, Measured, Room, measure, measure_way};
+pub use bake::{Baker, Drawing, Fire, Measured, Room, TextureQuad, measure, measure_way};
 pub use cast::Part;
 pub use line::Line;
 pub use pose::drawings;

@@ -4,7 +4,7 @@
 use crate::look::{Ink, RIM, ink};
 use crate::pose::{Camera, Joint, bone};
 use crate::solid::Placed;
-use crate::vec::{add, dot, sub, unit};
+use crate::vec::{Mat, add, dot, sub, unit};
 use content::Model;
 use content::model::{Gaze, Mark, Shape, V3};
 
@@ -407,10 +407,46 @@ fn projected(
     dots
 }
 
+/// Independent controls for the preview. Quantize the socket frame
+/// (outward direction and twist) without rotating the head or moving
+/// the eye's centre around the skull.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct EyeSnap {
+    pub degrees: f32,
+    pub pixels: bool,
+}
+
+impl EyeSnap {
+    fn axes(self, normal: V3, right: V3, up: V3) -> (V3, V3) {
+        if self.degrees <= 0. {
+            return (right, up);
+        }
+        let snap = |r: f32| (r.to_degrees() / self.degrees).round() * self.degrees;
+        let yaw = snap(libm::atan2f(-normal[0], normal[1]));
+        let pitch = snap(libm::asinf(normal[2].clamp(-1., 1.)));
+        let twist = snap(libm::atan2f(-right[2], up[2]));
+        let basis = Mat::turn([pitch, 0., yaw]).then(&Mat::turn([0., twist, 0.]));
+        let [across, forward, vertical] = basis.flipped().0;
+        // Never fold a near-profile eye inside out at a coarse step.
+        if dot(forward, normal) > 0. {
+            (across, vertical)
+        } else {
+            (right, up)
+        }
+    }
+}
+
 /// Read the design in the plane of the socket. Both axes turn with the head.
 /// The outer corner is column zero on either cheek. A turn foreshortens the
 /// whole design, including the pupil, lid and highlight, in the same pass.
-fn eye(mark: &Mark, head: &Joint, out: V3, size: [f32; 2], camera: Camera) -> Vec<Dot> {
+fn eye(
+    mark: &Mark,
+    head: &Joint,
+    out: V3,
+    size: [f32; 2],
+    camera: Camera,
+    snap: EyeSnap,
+) -> Vec<Dot> {
     let [x, y, _] = head.turn.flipped().times(out);
     let [nx, ny, _] = unit([x, y, 0.0]);
     let normal = head.turn.times([nx, ny, 0.0]);
@@ -419,9 +455,15 @@ fn eye(mark: &Mark, head: &Joint, out: V3, size: [f32; 2], camera: Camera) -> Ve
         return Vec::new();
     }
     let side = x.signum();
-    let [a, c] = camera.flat(head.turn.times([-side * ny, side * nx, 0.0]));
-    let [b, d] = camera.flat(head.turn.times([0.0, 0.0, -1.0]));
+    let right = head.turn.times([ny, -nx, 0.]);
+    let up = head.turn.times([0., 0., 1.]);
+    let (right, up) = snap.axes(normal, right, up);
+    let [a, c] = camera.flat(crate::vec::mul(right, -side));
+    let [b, d] = camera.flat(crate::vec::mul(up, -1.));
     let det = a * d - b * c;
+    if snap.degrees > 0. && det * side >= -0.1 {
+        return Vec::new();
+    }
     let [w, h] = size.map(|v| v.round().max(1.0) as i32);
     let (w, h) = if mark.look.is_some() {
         (w, h.max(2))
@@ -455,7 +497,10 @@ fn eye(mark: &Mark, head: &Joint, out: V3, size: [f32; 2], camera: Camera) -> Ve
     };
     // Place relative to the same snapped joint as the head. Inverse mapping
     // visits each destination pixel once, even when the head rolls.
-    let [cx, cy] = camera.flat(add(head.at, out)).map(|p| p * camera.px);
+    let [cx, cy] = camera.flat(add(head.at, out)).map(|p| {
+        let v = p * camera.px;
+        if snap.pixels { (v + 0.5).floor() } else { v }
+    });
     if let Some((look, dark)) = mark.look
         && w.min(h) >= RIM
     {
@@ -499,7 +544,13 @@ fn eye(mark: &Mark, head: &Joint, out: V3, size: [f32; 2], camera: Camera) -> Ve
     dots
 }
 
-pub fn stamps(model: &Model, joints: &[Joint], camera: Camera, px: u16) -> Vec<Stamp> {
+pub fn stamps(
+    model: &Model,
+    joints: &[Joint],
+    camera: Camera,
+    px: u16,
+    snap: EyeSnap,
+) -> Vec<Stamp> {
     let mut stamps = Vec::new();
     for mark in &model.marks {
         if !mark.keep || px < mark.from {
@@ -541,7 +592,7 @@ pub fn stamps(model: &Model, joints: &[Joint], camera: Camera, px: u16) -> Vec<S
                 });
                 let reach = (0.65 * size[0].max(size[1]) + 1.0) / camera.px;
                 let [w, h] = size.map(|v| v.round().max(1.0) as i32);
-                let pixels = eye(mark, head, out, size, camera);
+                let pixels = eye(mark, head, out, size, camera, snap);
                 let min_lit = mark.look.map_or(0, |(look, dark)| {
                     // Occlusion is relative to the projected aperture. A
                     // turned eye may already be much thinner than the design.
