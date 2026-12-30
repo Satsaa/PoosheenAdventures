@@ -557,7 +557,10 @@ fn sights(made: &Made, ring: &mut Ring, nodes: &mut Vec<Node>, ways: &mut Vec<Wa
         let (sort, more) = match f.what {
             What::Town(n) => {
                 let homes = made.plan.homes.iter().filter(|h| h.1 == n).count();
-                ("town", format!("{homes} houses one can go into."))
+                (
+                    Sort::town(&f.tags).name(),
+                    format!("{homes} houses one can go into."),
+                )
             }
             What::Landmark => ("landmark", String::new()),
             What::Scene if !f.holds.is_empty() => ("scene", String::new()),

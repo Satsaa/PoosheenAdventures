@@ -13,6 +13,7 @@ const ICONS = {
   island: "M4 11h16l-5 8-3-3-3 4zM8 11c0-4 8-4 8 0",
   ledge: "M4 19V9h9v5h7v5",
   room: "M5 5h14v14H5z",
+  city: "M3 20V10l4-4 3 3M7 20V10h10v10M9 10V6l3-4 3 4v4M14 9l3-3 4 4v10H3M11 20v-5h2v5",
   town: "M4 11l8-7 8 7M6 10v10h12V10M10 20v-6h4v6",
   dungeon: "M4 20V4h3v3h3V4h4v3h3V4h3v16zM9.5 20v-5a2.5 2.5 0 0 1 5 0v5",
   cave: "M3 20C3 10 7 5 12 5s9 5 9 15zM9 20c0-5 1-7 3-7s3 2 3 7",
@@ -34,7 +35,7 @@ const ICONS = {
   region: "M4 7l5-2 6 2 5-2v12l-5 2-6-2-5 2z",
 };
 const COLORS = {
-  town: "#ffc860", dungeon: "#ff7064", cave: "#8cbeff", landmark: "#aadc96", scene: "#aadc96", boss: "#ff64b8",
+  city: "#ffe58f", town: "#ffc860", dungeon: "#ff7064", cave: "#8cbeff", landmark: "#aadc96", scene: "#aadc96", boss: "#ff64b8",
   ability: "#ffc860", supply: "#ffc860", signal: "#8ce0d0", hour: "#a9a4ff", treasure: "#e0b080", puzzle: "#c79cff",
   foes: "#d08078", quest: "#ffe08a", event: "#a9a4ff",
 };

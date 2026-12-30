@@ -14,20 +14,35 @@ pub enum Sort {
     Cave,
     Boss,
     Landmark,
+    City,
 }
 
 impl Sort {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Town,
         Self::Dungeon,
         Self::Cave,
         Self::Boss,
         Self::Landmark,
+        Self::City,
     ];
+
+    pub const fn settlement(self) -> bool {
+        matches!(self, Self::Town | Self::City)
+    }
+
+    pub fn town(tags: &[String]) -> Self {
+        if tags.iter().any(|tag| tag == "town") {
+            Self::City
+        } else {
+            Self::Town
+        }
+    }
 
     pub const fn name(self) -> &'static str {
         match self {
             Self::Town => "town",
+            Self::City => "city",
             Self::Dungeon => "dungeon",
             Self::Cave => "cave",
             Self::Boss => "boss",
@@ -133,7 +148,7 @@ fn marks(made: &Made, content: &Content) -> Vec<Mark> {
     let mut out = Vec::new();
     for f in &made.facts {
         let sort = match f.what {
-            What::Town(_) => Sort::Town,
+            What::Town(_) => Sort::town(&f.tags),
             What::Landmark => Sort::Landmark,
             _ => continue,
         };

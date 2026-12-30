@@ -1,6 +1,6 @@
 //! Counts what there is in a world, and where.
 
-use crate::guide::{Mark, Sort};
+use crate::guide::Mark;
 use core_::{Area, Building, Form, Point, World};
 use std::collections::BTreeMap;
 
@@ -152,7 +152,7 @@ impl Grounds {
                     o.get_or_insert(i);
                 }
             }
-            if many > 0 || m.sort != Sort::Town {
+            if many > 0 || !m.sort.settlement() {
                 continue;
             }
             let houses = &world.areas[m.at.0 as usize].buildings;

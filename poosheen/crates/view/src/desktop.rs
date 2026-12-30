@@ -523,6 +523,7 @@ fn glyph(c: char) -> [u8; 5] {
 /// Something on the map with its name: where, in pixels of the overlay, its color, and the name where there is room.
 #[derive(Clone, PartialEq, Debug)]
 struct Label {
+    city: bool,
     at: (i32, i32),
     color: [u8; 3],
     name: Option<(Side, String)>,
@@ -536,6 +537,7 @@ const LARGE: (i32, i32) = (8, 13);
 const fn color(sort: Sort) -> [u8; 3] {
     match sort {
         Sort::Town => [255, 200, 96],
+        Sort::City => [255, 229, 143],
         Sort::Dungeon => [255, 112, 100],
         Sort::Cave => [140, 190, 255],
         Sort::Boss => [255, 80, 180],
@@ -557,6 +559,7 @@ fn labels(v: &Viewer, scale: u32) -> (Vec<Label>, Vec<Banner>) {
         .map(|g| {
             let m = &v.marks()[g.mark];
             Label {
+                city: m.sort == Sort::City,
                 at: to(g.x, g.y),
                 color: color(m.sort),
                 name: g.name.map(|side| (side, m.name.clone())),
@@ -564,6 +567,7 @@ fn labels(v: &Viewer, scale: u32) -> (Vec<Label>, Vec<Banner>) {
         })
         .collect();
     out.extend(v.was_here().map(|(x, y)| Label {
+        city: false,
         at: to(x, y),
         color: [255; 3],
         name: None,
@@ -730,6 +734,12 @@ fn write(
         s.fill((x - 1, y - 1), (MARK + 2, MARK + 2), [16, 14, 30, 255]);
         let [r, g, b] = l.color;
         s.fill((x, y), (MARK, MARK), [r, g, b, 255]);
+        if l.city {
+            for dx in [1, 3] {
+                s.fill((x + dx, y), (1, 2), [16, 14, 30, 255]);
+            }
+            s.fill((x + 2, y + 3), (1, 2), [16, 14, 30, 255]);
+        }
         if let Some((side, name)) = &l.name {
             let long = name.chars().count() as i32 * 4 + 1;
             let (left, top) = match side {

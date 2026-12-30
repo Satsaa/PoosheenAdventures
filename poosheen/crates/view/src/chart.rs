@@ -77,7 +77,7 @@ pub struct Country {
 /// would find by the way only from near.
 const fn seen_from(sort: Sort) -> f64 {
     match sort {
-        Sort::Town => f64::MAX,
+        Sort::City | Sort::Town => f64::MAX,
         Sort::Dungeon => 40.0,
         Sort::Cave => 11.0,
         Sort::Boss => 7.0,
@@ -198,8 +198,8 @@ pub fn lay(
         .filter(|w| under <= seen_from(w.sort))
         .filter(|s| s.at.0 >= 0.0 && s.at.1 >= 0.0 && s.at.0 < w && s.at.1 < h)
         .collect();
-    wishes.sort_by_key(|w| w.sort);
-    let towns = wishes.partition_point(|w| w.sort == Sort::Town);
+    wishes.sort_by_key(|w| (w.sort != Sort::City, w.sort));
+    let towns = wishes.partition_point(|w| w.sort.settlement());
     let mut banners = Vec::new();
     for (first, some) in [(true, &wishes[..towns]), (false, &wishes[towns..])] {
         let begin = out.len();
@@ -376,7 +376,9 @@ mod tests {
         let mut rng = core_::Rng::new(4);
         for _ in 0..60 {
             let mut at = || (rng.range(-20.0, 420.0), rng.range(-20.0, 320.0));
-            let wishes: Vec<Wish> = (0..50).map(|i| wish(i, Sort::ALL[i % 5], at())).collect();
+            let wishes: Vec<Wish> = (0..50)
+                .map(|i| wish(i, Sort::ALL[i % Sort::ALL.len()], at()))
+                .collect();
             let countries: Vec<Country> = (0..6)
                 .map(|i| Country {
                     name: ["Old Marsh", "Hum", "The Long Cold Shore"][i % 3].into(),
