@@ -78,7 +78,12 @@ fn trials(now: &Graphics) -> Vec<(String, Graphics)> {
     let now = free(now.clone());
     let mut all = Vec::new();
     // Other pixels would all have to be made first, and what is shown in place of the picture is none.
-    let left_out = |w| matches!(w, What::Rate | What::Debug | What::Density);
+    let left_out = |w| {
+        matches!(
+            w,
+            What::Rate | What::Debug | What::Density | What::RigRotation | What::RigPixels
+        )
+    };
     for s in ALL.iter().filter(|s| !left_out(s.what) && now.on(s.what)) {
         let mut g = now.clone();
         g.set(s.what, 0);

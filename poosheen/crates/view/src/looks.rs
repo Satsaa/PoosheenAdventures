@@ -373,6 +373,7 @@ impl Looks {
         let how = How {
             under: false,
             pace: Pace::USUAL,
+            snap: Default::default(),
         };
         self.bake_so(recipe, how)
     }
@@ -387,6 +388,17 @@ impl Looks {
             Recipe::Mirrored(_) if how.under => Fetch::Never,
             Recipe::Mirrored(of) => self.bake_so(of, How { under: true, ..how }),
             Recipe::Paced { pace, of } => self.bake_so(of, How { pace: *pace, ..how }),
+            Recipe::Snapped {
+                degrees,
+                pixels,
+                of,
+            } => {
+                let snap = art::pose::RigSnap {
+                    degrees: *degrees,
+                    pixels: *pixels,
+                };
+                self.bake_so(of, How { snap, ..how })
+            }
         }
     }
 
@@ -497,6 +509,10 @@ fn alone(b: &Building) -> Area {
 }
 
 impl Art for Looks {
+    fn rig_snap(&mut self, snap: art::pose::RigSnap) {
+        self.things.snap = snap;
+    }
+
     fn px(&self) -> i32 {
         self.px
     }
@@ -541,7 +557,19 @@ impl Art for Looks {
         let mirrored = id.is_mirrored();
         let id = id.upright();
         let recipe = match piece_of(id) {
-            None => self.things.recipe(id)?,
+            None => {
+                let recipe = self.things.recipe(id)?;
+                let snap = self.things.snap;
+                if snap == art::pose::RigSnap::default() {
+                    recipe
+                } else {
+                    Recipe::Snapped {
+                        degrees: snap.degrees,
+                        pixels: snap.pixels,
+                        of: Box::new(recipe),
+                    }
+                }
+            }
             Some(piece) => match self.key(piece)? {
                 Key::Shell { plan, row, part } => Recipe::House {
                     like: self.lot(plan)?.building.clone(),

@@ -147,11 +147,34 @@ fn value(track: &Track, once: bool, t: f32) -> V3 {
     keyed(&track.keys, once, t).map_or(out, |v| add(out, v))
 }
 
+/// Quantize animation controls, keeping authored rest angles and solved joints intact.
+/// The zero-step, usual combination is the original drawing mode.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct RigSnap {
+    pub degrees: f32,
+    /// None rounds travel relative to rest, false leaves motion continuous,
+    /// true locks moving pivots to the projected game pixel grid.
+    pub pixels: Option<bool>,
+}
+
+impl RigSnap {
+    fn turn(self, rest: V3, turn: V3) -> V3 {
+        if self.degrees > 0. {
+            let step = self.degrees.clamp(0.1, 90.);
+            add(rest, sub(turn, rest).map(|d| (d / step).round() * step))
+        } else {
+            turn
+        }
+    }
+}
+
 /// Where a bone is on its parent at some moment.
 pub(crate) struct Local {
     /// The number of its parent. The root has none.
     pub parent: Option<usize>,
     at: V3,
+    shift: V3,
+    moving: bool,
     cheat: Mat,
     turn: Mat,
     swell: V3,
@@ -169,7 +192,7 @@ impl Local {
         let from = if self.upright { facing } else { parent.turn };
         Joint {
             at: add(
-                add(parent.at, tread),
+                add(add(parent.at, tread), self.shift),
                 parent.turn.times(each(parent.scale, self.at)),
             ),
             turn: from.then(&self.cheat).then(&self.turn),
@@ -200,7 +223,13 @@ pub(crate) const fn ground(facing: Mat) -> Joint {
     }
 }
 
-fn locals(model: &Model, names: &Names<'_>, clip: Option<(&Clip, f32)>, view: Dir8) -> Vec<Local> {
+fn locals(
+    model: &Model,
+    names: &Names<'_>,
+    clip: Option<(&Clip, f32)>,
+    view: Dir8,
+    snap: RigSnap,
+) -> Vec<Local> {
     let eighths = view as i32 - Dir8::S as i32;
     // How much of its cheat a bone uses: fully from the side, not at all from the front or behind. Half
     // turned away it goes the other way, so that one ear does not hide behind the head there either.
@@ -221,8 +250,11 @@ fn locals(model: &Model, names: &Names<'_>, clip: Option<(&Clip, f32)>, view: Di
         let (mut at, mut turn, mut swell) =
             rest.map_or((zero, zero, zero), |b| (b.at, b.turn, b.swell));
         let mut tread = zero;
+        let mut moving = false;
+        let base = turn;
         if let Some((clip, t)) = clip {
             for (_, track) in moved.iter().filter(|k| k.0 == i) {
+                moving |= !matches!(track.of, Motion::Swell);
                 let v = value(track, clip.once, t);
                 match track.of {
                     Motion::Move => at = add(at, v),
@@ -235,8 +267,10 @@ fn locals(model: &Model, names: &Names<'_>, clip: Option<(&Clip, f32)>, view: Di
         Local {
             parent: rest.map(|b| b.parent.as_ref().map_or(0, |p| names.of(p)).min(i - 1)),
             at,
+            moving,
+            shift: zero,
             cheat: Mat::turn([0.0, 0.0, cheats * rest.map_or(0.0, |b| b.cheat)]),
-            turn: Mat::turn(turn),
+            turn: Mat::turn(snap.turn(base, turn)),
             swell,
             tread,
             upright: rest.is_some_and(|b| b.upright),
@@ -252,6 +286,7 @@ fn joints(
     clip: Option<(&Clip, f32, Camera)>,
     view: Dir8,
     lands: bool,
+    snap: RigSnap,
 ) -> Vec<Joint> {
     let names = Names::new(model);
     let facing = facing(view);
@@ -264,22 +299,44 @@ fn joints(
         }
         out
     };
-    let own = locals(model, &names, clip.map(|(c, t, _)| (c, t)), view);
+    let mut own = locals(model, &names, clip.map(|(c, t, _)| (c, t)), view, snap);
     let Some((clip, t, camera)) = clip else {
         return chain(&own, 1.0);
     };
     let depth = camera.depth.max(0.1);
+    let rest_pose = || chain(&locals(model, &names, None, view, snap), 1.0);
+    // Quantize the drivers in screen space, before solving in uncompressed
+    // space. Keep the correction on the local so follow() carries it through
+    // a sinking hip. Rigid attachments just travel with their parent.
+    let relative = snap.pixels.is_none() && snap.degrees > 0.;
+    let rest = relative.then(rest_pose);
+    if relative || snap.pixels == Some(true) {
+        let mut screen: Vec<Joint> = Vec::with_capacity(own.len());
+        for (i, l) in own.iter_mut().enumerate() {
+            let parent = l.parent.map_or(ground, |p| screen[p]);
+            let mut j = l.on(&parent, facing, depth);
+            if l.moving {
+                let origin = rest.as_ref().map_or([0.; 3], |r| r[i].at);
+                let [dx, dy] = camera
+                    .flat(sub(j.at, origin))
+                    .map(|v| (v * camera.px + 0.501).floor() / camera.px - v);
+                l.shift = [dx, 0., -dy];
+                j.at = add(j.at, l.shift);
+            }
+            screen.push(j);
+        }
+    }
     if model.limbs.is_empty() && clip.goals.is_empty() {
         return chain(&own, depth);
     }
     // Limbs are as long as they are on ground that is not foreshortened, so they are solved there.
     let plain = chain(&own, 1.0);
-    let rest = chain(&locals(model, &names, None, view), 1.0);
+    let rest = rest.unwrap_or_else(rest_pose);
     let mut posed = Posed::new(&own, plain, &rest, facing, depth);
     posed.solve(model, &names, clip, t);
     let mut out = posed.done();
     if lands {
-        land(model, &names, clip, view, camera, &mut out);
+        land(model, &names, clip, view, camera, &mut out, snap);
     }
     out
 }
@@ -292,6 +349,7 @@ fn land(
     view: Dir8,
     camera: Camera,
     out: &mut [Joint],
+    snap: RigSnap,
 ) {
     let mut known: Vec<(&Landing, Option<V3>)> = Vec::new();
     for (i, g) in clip.goals.iter().enumerate() {
@@ -308,7 +366,7 @@ fn land(
         let there = known.iter().find(|k| k.0 == l).map(|k| k.1);
         let there = there.unwrap_or_else(|| {
             let hits = model.clips.get(&l.clip).and_then(|c| {
-                let then = joints(model, Some((c, l.time, camera)), view, false);
+                let then = joints(model, Some((c, l.time, camera)), view, false, snap);
                 let of: Vec<usize> = l.of.iter().map(|b| names.of(b)).collect();
                 lowest(model, names, &then, &of)
             });
@@ -383,25 +441,47 @@ fn lowest(model: &Model, names: &Names<'_>, joints: &[Joint], of: &[usize]) -> O
 /// The joints at a time of a clip. They travel by whole pixels from where they rest: a drawing that moves
 /// as a whole is then the same drawing moved, and its lines do not crawl.
 pub fn pose(model: &Model, clip: &Clip, t: f32, view: Dir8, camera: Camera) -> Vec<Joint> {
-    let camera = camera.upright();
-    let rest = joints(model, None, view, false);
-    let mut now = joints(model, Some((clip, t, camera)), view, true);
-    for (j, r) in now.iter_mut().zip(&rest) {
-        let went = camera.flat(sub(j.at, r.at));
-        // Halves go up, on both sides of 0: three steps of a pixel around it must not come out as 1, 2 and 0.
-        let [dx, dy] = went.map(|d| (d * camera.px + 0.501).floor() / camera.px - d);
-        j.at[0] += dx;
-        j.at[2] -= dy;
-        j.at = grid(j.at);
-        j.scale = grid(j.scale);
-        j.turn = Mat(j.turn.0.map(grid));
+    RigSnap::default().pose(model, clip, t, view, camera)
+}
+
+impl RigSnap {
+    pub fn pose(
+        self,
+        model: &Model,
+        clip: &Clip,
+        t: f32,
+        view: Dir8,
+        camera: Camera,
+    ) -> Vec<Joint> {
+        let camera = camera.upright();
+        let mut now = joints(model, Some((clip, t, camera)), view, true, self);
+        if self != Self::default() {
+            return now;
+        }
+        let rest = joints(model, None, view, false, self);
+        for (j, r) in now.iter_mut().zip(&rest) {
+            let went = camera.flat(sub(j.at, r.at));
+            // Halves go up, on both sides of 0: three steps of a pixel around it must not come out as 1, 2 and 0.
+            let [dx, dy] = went.map(|d| (d * camera.px + 0.501).floor() / camera.px - d);
+            j.at[0] += dx;
+            j.at[2] -= dy;
+            j.at = grid(j.at);
+            j.scale = grid(j.scale);
+            j.turn = Mat(j.turn.0.map(grid));
+        }
+        now
     }
-    now
 }
 
 /// The same between the drawings and not held to pixels: for what is not drawn in them. It faces south.
 pub fn free(model: &Model, clip: &Clip, t: f32, camera: Camera) -> Vec<Joint> {
-    joints(model, Some((clip, t, camera)), Dir8::S, true)
+    joints(
+        model,
+        Some((clip, t, camera)),
+        Dir8::S,
+        true,
+        RigSnap::default(),
+    )
 }
 
 /// The time of a clip, 0 to 1, so many seconds after it began. At the moment a drawing comes up it is the [`time`] of
@@ -417,7 +497,7 @@ pub fn moment(clip: &Clip, seconds: f64) -> f32 {
 }
 
 pub fn rest(model: &Model) -> Vec<Joint> {
-    joints(model, None, Dir8::S, false)
+    joints(model, None, Dir8::S, false, RigSnap::default())
 }
 
 #[cfg(test)]

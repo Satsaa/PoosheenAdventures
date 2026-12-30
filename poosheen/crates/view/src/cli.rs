@@ -772,7 +772,9 @@ fn each(
     // In turns, as a busy machine is slower at one time than at another, and the least that each ever took. What has to
     // make its pictures anew for a change comes last, by itself.
     let mut found: Vec<Option<Row>> = rows.iter().map(|_| None).collect();
-    let anew = |g: &Graphics| g.value(What::Density) != best.value(What::Density);
+    let anew = |g: &Graphics| {
+        g.value(What::Density) != best.value(What::Density) || g.rig_snap() != best.rig_snap()
+    };
     for round in 0..=ROUNDS {
         for ((_, g), found) in rows.iter().zip(&mut found) {
             if anew(g) != (round == ROUNDS) {

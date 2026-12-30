@@ -252,6 +252,25 @@ settings! {
         usual: Usual::Always(1),
         cost: 0,
     }
+    RigRotation {
+        id: "rig-rotation",
+        name: "Rig rotation step (degrees)",
+        icon: "M5 8a8 8 0 1 1-1 7M5 3v5h5M12 12l5-3",
+        choices: &[
+            to("0", 0.0), to("5", 5.0), to("10", 10.0),
+            to("15", 15.0), to("30", 30.0), to("45", 45.0),
+        ],
+        usual: Usual::Always(0),
+        cost: 0,
+    }
+    RigPixels {
+        id: "rig-pixels",
+        name: "Rig pixel snapping",
+        icon: "M3 8h18M3 16h18M8 3v18M16 3v18M8 8h8v8H8z",
+        choices: &[set("usual"), set("off"), set("1-px")],
+        usual: Usual::Always(0),
+        cost: 0,
+    }
     Clouds {
         id: "clouds",
         name: "Drifting shade on the ground",
@@ -470,6 +489,17 @@ impl Graphics {
     pub fn value(&self, what: What) -> f32 {
         let choices = what.setting().choices;
         choices.get(self.at(what)).map_or(0.0, |c| c.value)
+    }
+
+    pub fn rig_snap(&self) -> art::pose::RigSnap {
+        art::pose::RigSnap {
+            degrees: self.value(What::RigRotation),
+            pixels: match self.at(What::RigPixels) {
+                1 => Some(false),
+                2 => Some(true),
+                _ => None,
+            },
+        }
     }
 
     /// Whether it is more than its least.

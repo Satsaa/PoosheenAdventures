@@ -19,6 +19,7 @@
 //! `layers` (material taps and eye stamps for the interactive comparison, one clip per file),
 //! `history` (four texture taps with and without a previous colour match),
 //! `filter` (two rows of the same walk, point vs bilinear relief, with brightness reversals),
+//! `rig` (three views of a walk or --clip blow, all rotation and position settings),
 //! `snap` (the same SE clip for several eye angle steps with position snapping on and off),
 //! `turn` (one strip per direction, centred on the head, with `--many` pixels per cell and `--with` as below),
 //! `compare` (`--with name:plan:rank:number:folder/feature,...`, which `views` knows as well: each one's head enlarged and the whole of it, named
@@ -433,7 +434,11 @@ fn main() {
                 let clip = a.clip.as_deref().unwrap_or("walk");
                 let mips = a.what == "mips";
                 let density = if mips { 32 } else { a.px };
-                let baker = || Baker::reference(&m.model, a.px).paced(2.0).grain_density(density);
+                let baker = || {
+                    Baker::reference(&m.model, a.px)
+                        .paced(2.0)
+                        .grain_density(density)
+                };
                 let mut rows = vec![baker(), baker().filtered()];
                 if mips {
                     // Keep the trilinear rows in their original order. At
@@ -815,7 +820,7 @@ fn main() {
             }
         }
         "compare" => return compare(&a, &content, &palette),
-        "reel" => return reel(&a, &content, &palette),
+        "reel" | "rig" => return reel(&a, &content, &palette),
         "rigs" => return rigs(&a, &content, &palette),
         "numbers" => return println!("{}", measure::survey(&content, a.many as usize)),
         "prints" => return prints(&a, &content),
@@ -1050,8 +1055,10 @@ fn rigs(a: &Args, content: &Content, palette: &Palette) {
             for name in clips {
                 let clip = &m.model.clips[*name];
                 drawings.extend(baker.strip(name, view));
-                strokes
-                    .extend((0..clip.frames).map(|f| bones(&m.model, &rig, clip, f, view, a.px)));
+                strokes.extend(
+                    (0..clip.frames)
+                        .map(|f| bones(&m.model, &rig, clip, f, view, a.px, Default::default())),
+                );
             }
             sheet.row(drawings.into_iter().step_by(step).collect(), ground);
             over.push(strokes.into_iter().step_by(step).collect());
@@ -1112,29 +1119,57 @@ fn stroke(c: &mut Canvas, from: [f32; 2], to: [f32; 2], color: Rgb, thick: i32) 
 
 /// What creatures do, drawing by drawing, as it was above as it is: for strips and for moving pictures.
 fn reel(a: &Args, content: &Content, palette: &Palette) {
-    let before = a.before.as_ref().expect("--before with a folder");
-    let before = Content::folder(before).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    let compare = a.what == "rig";
+    let before = (!compare).then(|| {
+        Content::folder(a.before.as_ref().expect("--before with a folder"))
+            .unwrap_or_else(|e| panic!("{}", e.join("\n")))
+    });
     for asked in &a.with {
         let of: Vec<&str> = asked.split(':').collect();
-        let both = [(&before, true), (content, false)].map(|(c, old)| {
-            let (m, _, ground) = one(asked, a, c, old);
-            let rig = measure::Rig::new(&m, c);
-            let asked = of.get(4).filter(|_| of[1] != "model");
-            let wanted = asked.map_or(Asks::default(), |w| asks(w, c, old));
-            let own = |s: &&pa_life::Strike| {
-                let is = |w: &(&'static str, u16)| *w == ("attacks", s.of.index);
-                wanted.0.iter().flatten().any(is)
-            };
-            let blow = m.strikes.iter().find(own).or_else(|| m.strikes.first());
-            if let Some(s) = blow {
-                println!("  {}: {}", of[0], c.attacks.name(s.of));
-            }
-            let blow = blow.map_or_else(Vec::new, |s| {
-                vec![s.windup.clone(), s.clip.clone(), s.recover.clone()]
-            });
-            (m, rig, ground, blow)
-        });
-        println!("{}: {} | {}", of[0], both[0].0.name, both[1].0.name);
+        let both: Vec<_> = before
+            .iter()
+            .map(|b| (b, true))
+            .chain([(content, false)])
+            .map(|(c, old)| {
+                let (m, _, ground) = one(asked, a, c, old);
+                let rig = measure::Rig::new(&m, c);
+                let asked = of.get(4).filter(|_| of[1] != "model");
+                let wanted = asked.map_or(Asks::default(), |w| asks(w, c, old));
+                let own = |s: &&pa_life::Strike| {
+                    let is = |w: &(&'static str, u16)| *w == ("attacks", s.of.index);
+                    wanted.0.iter().flatten().any(is)
+                };
+                let blow = m.strikes.iter().find(own).or_else(|| m.strikes.first());
+                if let Some(s) = blow {
+                    println!("  {}: {}", of[0], c.attacks.name(s.of));
+                }
+                let blow = blow.map_or_else(Vec::new, |s| {
+                    vec![s.windup.clone(), s.clip.clone(), s.recover.clone()]
+                });
+                (m, rig, ground, blow)
+            })
+            .collect();
+        let modes: Vec<_> = if compare {
+            [0., 5., 10., 15., 30., 45.]
+                .into_iter()
+                .flat_map(|degrees| {
+                    [None, Some(false), Some(true)]
+                        .map(|pixels| (&both[0], art::pose::RigSnap { degrees, pixels }))
+                })
+                .collect()
+        } else {
+            both.iter()
+                .map(|actor| (actor, art::pose::RigSnap::default()))
+                .collect()
+        };
+        println!(
+            "{}: {}",
+            of[0],
+            both.iter()
+                .map(|b| b.0.name.as_str())
+                .collect::<Vec<_>>()
+                .join(" | ")
+        );
         let blow = |b: &[String]| b.to_vec();
         let walk = |_: &[String]| vec!["walk".to_owned()];
         let idle = |_: &[String]| vec!["idle".to_owned()];
@@ -1169,17 +1204,21 @@ fn reel(a: &Args, content: &Content, palette: &Palette) {
             if other || (act.is_none() && what.starts_with("act:")) {
                 continue;
             }
+            if compare && !matches!(view, Dir8::S | Dir8::SE | Dir8::E) {
+                continue;
+            }
             let walks = what.starts_with("walk") || matches!(act, Some("walk" | "carry"));
             let what = what.trim_start_matches("act:");
-            let rows: Vec<Vec<(Bitmap, Vec<Stroke>, u32)>> = (both.iter())
-                .map(|(m, rig, _, blow)| {
-                    let baker = Baker::new(&m.model, a.px);
+            let rows: Vec<Vec<(Bitmap, Vec<Stroke>, u32)>> = modes
+                .iter()
+                .map(|((m, rig, _, blow), snap)| {
+                    let baker = Baker::new(&m.model, a.px).rig_snap(*snap);
                     let mut row = Vec::new();
                     for name in clips(blow) {
                         let clip = &m.model.clips[&name];
                         let lasts = clip.seconds * 100.0 / f32::from(clip.frames);
                         for (f, b) in baker.strip(&name, view).into_iter().enumerate() {
-                            let over = bones(&m.model, rig, clip, f as u16, view, a.px);
+                            let over = bones(&m.model, rig, clip, f as u16, view, a.px, *snap);
                             row.push((b, over, lasts.round() as u32));
                         }
                     }
@@ -1200,9 +1239,9 @@ fn reel(a: &Args, content: &Content, palette: &Palette) {
                 continue;
             }
             let k = a.times.max(1);
-            let mut plain = Canvas::new(w * n * k, h * 2 * k, WHITE);
+            let mut plain = Canvas::new(w * n * k, h * modes.len() * k, WHITE);
             let mut boned = plain.clone();
-            for (y, (row, (m, _, ground, _))) in rows.iter().zip(&both).enumerate() {
+            for (y, (row, ((m, _, ground, _), _))) in rows.iter().zip(&modes).enumerate() {
                 let ground: Rgb = std::array::from_fn(|c| ground[c] * DUSK[c]);
                 let (sx, sy) = view.delta();
                 let round = m.going.stride * f32::from(a.px);
@@ -1280,12 +1319,13 @@ fn bones(
     frame: u16,
     view: Dir8,
     px: u16,
+    snap: art::pose::RigSnap,
 ) -> Vec<Stroke> {
     let camera = Camera::new(model, px);
     let at = time(clip.once, clip.frames, frame);
-    let now = pose(model, clip, at, view, camera);
+    let now = snap.pose(model, clip, at, view, camera);
     // Their lengths before they went to whole pixels.
-    let exact = pose(model, clip, at, view, measure::plain(model, 8192));
+    let exact = snap.pose(model, clip, at, view, measure::plain(model, 8192));
     let flat = |p| camera.flat(p).map(|v| v * camera.px);
     let mut out = Vec::new();
     for limb in &rig.limbs {

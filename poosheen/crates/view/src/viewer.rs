@@ -598,7 +598,10 @@ impl Viewer {
 
     fn paint_again(&mut self) {
         let Some(world) = &self.world else { return };
-        let art = self.maker.art(world, self.settings.density());
+        let mut art = self.maker.art(world, self.settings.density());
+        if let Some(fresh) = Arc::get_mut(&mut art) {
+            fresh.rig_snap(self.settings.graphics.rig_snap());
+        }
         self.bases.clear();
         self.studio = Some(if self.away {
             Studio::away(art)
@@ -1551,8 +1554,9 @@ impl Viewer {
         // Who chooses something wants to see that and not what is being tried.
         self.gauge.stop();
         let before = self.settings.density();
+        let snap = self.settings.graphics.rig_snap();
         let done = change(&mut self.settings.graphics);
-        if self.settings.density() != before {
+        if self.settings.density() != before || self.settings.graphics.rig_snap() != snap {
             self.begin_again();
         }
         self.pace.pause();

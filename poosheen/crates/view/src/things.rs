@@ -90,6 +90,7 @@ pub struct Things {
     content: Arc<Content>,
     grown: Vec<Grown>,
     px: i32,
+    pub(crate) snap: art::pose::RigSnap,
     /// How each model of the content stands in the light of lamps, for each of its family.
     girths: Vec<Vec<f32>>,
     /// How far what is over one's head reaches, of each of them, in tiles.
@@ -144,6 +145,7 @@ impl Things {
                 .collect(),
             content,
             px,
+            snap: Default::default(),
             made: Mutex::new(made),
             fires: Mutex::default(),
             rooms: Mutex::default(),
@@ -498,10 +500,17 @@ impl Things {
         below.then(|| id.mirrored())
     }
 
+    fn how(&self, id: StripId) -> How {
+        How {
+            snap: self.snap,
+            ..How::of(id)
+        }
+    }
+
     pub fn strip(&self, id: StripId) -> Fetch {
         let baked = self.with(id, |m| {
             let clip = m.clips.keys().nth(clip_of(id))?;
-            Some(self.baked(m, clip, view_of(id), How::of(id)))
+            Some(self.baked(m, clip, view_of(id), self.how(id)))
         });
         baked.flatten().unwrap_or(Fetch::Never)
     }
@@ -519,7 +528,7 @@ impl Things {
         let found = self.with(id, |m| {
             let name = m.clips.keys().nth(clip_of(id))?;
             let view = view_of(id);
-            let r = self.baker(m, How::of(id.upright())).room(name, view);
+            let r = self.baker(m, self.how(id.upright())).room(name, view);
             let (x, y) = (r.pivot.x, r.pivot.y);
             Some([x, y, i32::from(r.w) - x, i32::from(r.h) - y])
         });
@@ -548,7 +557,7 @@ impl Things {
             let Some(name) = m.clips.keys().nth(clip_of(id)) else {
                 return Some(None);
             };
-            let baker = self.baker(m, How::of(id.upright()));
+            let baker = self.baker(m, self.how(id.upright()));
             while started.elapsed() < patience {
                 if let Some(r) = baker.room_soon(name, view_of(id), &mut so_far) {
                     let (x, y) = (r.pivot.x, r.pivot.y);
@@ -582,7 +591,7 @@ impl Things {
         let found = self.with(id, |m| {
             let (name, clip) = m.clips.iter().nth(clip_of(id))?;
             let view = view_of(id);
-            let frames = self.baker(m, How::of(id.upright())).fires(name, view);
+            let frames = self.baker(m, self.how(id.upright())).fires(name, view);
             let any = frames.iter().any(|f| !f.is_empty());
             any.then(|| {
                 Arc::new(Fires {
@@ -602,7 +611,7 @@ impl Things {
         } else {
             Baker::new(model, self.px as u16)
         };
-        baker.paced(how.pace.times())
+        baker.rig_snap(how.snap).paced(how.pace.times())
     }
 
     fn baked(&self, model: &Model, name: &str, view: Dir8, how: How) -> Fetch {
@@ -857,11 +866,13 @@ pub struct How {
     /// As water at its foot shows it.
     pub under: bool,
     pub pace: Pace,
+    pub snap: art::pose::RigSnap,
 }
 
 impl How {
-    pub const fn of(id: StripId) -> Self {
+    pub fn of(id: StripId) -> Self {
         Self {
+            snap: Default::default(),
             under: id.is_mirrored(),
             pace: id.pace(),
         }

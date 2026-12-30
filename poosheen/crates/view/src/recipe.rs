@@ -29,6 +29,12 @@ pub enum Recipe {
     Mirrored(Box<Recipe>),
     /// Any of them with other than the usual number of drawings.
     Paced { pace: Pace, of: Box<Recipe> },
+    /// A model with a different rotation step or pixel grid.
+    Snapped {
+        degrees: f32,
+        pixels: Option<bool>,
+        of: Box<Recipe>,
+    },
 }
 
 /// How to come by a model.
@@ -59,6 +65,7 @@ wire_choices! {
         2 Model { look, clip, view },
         3 Mirrored(of),
         4 Paced { pace, of },
+        5 Snapped { degrees, pixels, of },
     }
     Look {
         0 Plain(model),

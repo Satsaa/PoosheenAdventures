@@ -615,6 +615,56 @@ mod tests {
         assert_eq!(j("staff").at, j("hand-r").at);
     }
 
+    #[test]
+    fn rig_snapping_preserves_limbs_and_grip() {
+        use crate::pose::RigSnap;
+        let m = somebody();
+        let was = long(&m, &crate::pose::rest(&m));
+        let c = clip(
+            vec![
+                track("foot-l", Motion::Tread, [0.0, 0.41, 0.0]),
+                track("body", Motion::Turn, [22.0, 0.0, 8.0]),
+                track("head", Motion::Move, [0.017, 0.013, -0.024]),
+            ],
+            vec![goal("hand-r", Aim::Reach, "body", [0.2, 0.7, 0.1])],
+        );
+        for degrees in [0., 5., 10., 15., 30., 45.] {
+            for pixels in [None, Some(false), Some(true)] {
+                let snap = RigSnap { degrees, pixels };
+                if snap == RigSnap::default() {
+                    continue;
+                }
+                for view in Dir8::ALL {
+                    for i in 0..=8 {
+                        let j = snap.pose(&m, &c, i as f32 / 8., view, PLAIN);
+                        for (a, b) in long(&m, &j).iter().zip(&was) {
+                            assert!(
+                                (a - b).abs() < 2e-3,
+                                "{snap:?} {view:?}, frame {i}: {a} versus {b}"
+                            );
+                        }
+                        assert_eq!(j[at(&m, "staff")].at, j[at(&m, "hand-r")].at);
+                    }
+                }
+            }
+        }
+        let mut m = m;
+        m.limbs.clear();
+        let snap = RigSnap {
+            degrees: 15.,
+            pixels: Some(true),
+        };
+        let camera = Camera::new(&m, 32);
+        let now = snap.pose(&m, &c, 1., Dir8::S, camera);
+        assert_eq!(now[at(&m, "body")].turn, Mat::turn([15., 0., 15.]));
+        for name in ["body", "head", "foot-l"] {
+            for d in camera.flat(now[at(&m, name)].at) {
+                let px = d * camera.px;
+                assert!((px - px.round()).abs() < 1e-4);
+            }
+        }
+    }
+
     /// Seen from the front the ground is foreshortened and steps go along with it. Feet are where they would be without
     /// limbs, from every side.
     #[test]

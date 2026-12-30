@@ -4,7 +4,7 @@ use crate::depth::Behind;
 use crate::face::{Dot, near, stamps};
 use crate::grain::relief;
 use crate::line::{Drawn, Line, Scene};
-use crate::pose::{Camera, Joint, Names, drawings, pose, rest, time};
+use crate::pose::{Camera, Joint, Names, RigSnap, drawings, rest, time};
 use crate::sheet::{Bitmap, Cover, Texel};
 use crate::solid::{Placed, Plan, Solid};
 use crate::trace::{Frame, Layer, NOTHING, start};
@@ -27,6 +27,7 @@ pub struct Baker<'a> {
     grain_px: u16,
     grain_lod: Option<f32>,
     eye_snap: crate::face::EyeSnap,
+    rig_snap: RigSnap,
 }
 
 /// The room a clip needs in one view, the same for all its drawings.
@@ -115,6 +116,7 @@ impl<'a> Baker<'a> {
             grain_px: px,
             grain_lod: None,
             eye_snap: Default::default(),
+            rig_snap: RigSnap::default(),
         }
     }
 
@@ -122,6 +124,13 @@ impl<'a> Baker<'a> {
     #[must_use]
     pub const fn paced(mut self, pace: f32) -> Self {
         self.pace = pace;
+        self
+    }
+
+    /// Apply to all poses including bounds, attachments and reflection strips.
+    #[must_use]
+    pub const fn rig_snap(mut self, snap: RigSnap) -> Self {
+        self.rig_snap = snap;
         self
     }
 
@@ -201,7 +210,9 @@ impl<'a> Baker<'a> {
     }
 
     fn solids(&self, clip: &Clip, frame: u16, view: Dir8) -> (Vec<Joint>, Vec<Solid>) {
-        let joints = pose(self.model, clip, self.time(clip, frame), view, self.camera);
+        let joints =
+            self.rig_snap
+                .pose(self.model, clip, self.time(clip, frame), view, self.camera);
         let solids = Solid::all(self.model, &self.plan, &joints, self.camera);
         (joints, solids)
     }
@@ -242,7 +253,10 @@ impl<'a> Baker<'a> {
         let i = self.model.bones.iter().position(|b| b.name == on)? + 1;
         let clip = self.clip(clip)?;
         let view = self.view(view);
-        let at = pose(self.model, clip, self.time(clip, frame), view, self.camera)[i].at;
+        let at = self
+            .rig_snap
+            .pose(self.model, clip, self.time(clip, frame), view, self.camera)[i]
+            .at;
         // Halves go up, as in the pose: what rests on one must not jump about it.
         let whole = |v: f32| (v * self.camera.px + 0.501).floor();
         let [x, y] = self.camera.flat(at).map(whole);
@@ -263,7 +277,9 @@ impl<'a> Baker<'a> {
         (0..self.many(c))
             .map(|f| {
                 let t = self.time(c, f);
-                let joints = pose(self.model, c, t, self.view(view), self.camera);
+                let joints = self
+                    .rig_snap
+                    .pose(self.model, c, t, self.view(view), self.camera);
                 let solids = Solid::all(self.model, &plan, &joints, self.camera);
                 let fire = |s: &Solid| {
                     let [left, top, right, low] = s.reach(self.camera)?;
@@ -343,7 +359,9 @@ impl<'a> Baker<'a> {
         let mut poses: Vec<Vec<Joint>> = Vec::new();
         let mut strip: Vec<Bitmap> = Vec::new();
         for f in 0..self.many(c) {
-            let mut now = pose(self.model, c, self.time(c, f), view, self.camera);
+            let mut now = self
+                .rig_snap
+                .pose(self.model, c, self.time(c, f), view, self.camera);
             let mut on = seen.iter();
             now.retain(|_| on.next().copied().unwrap_or(false));
             let known = poses.iter().position(|then| *then == now);

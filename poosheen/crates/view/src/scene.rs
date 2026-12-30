@@ -130,6 +130,8 @@ pub struct Acts {
 ///
 /// Called from several threads at once, and must answer the same question the same way.
 pub trait Art: Send + Sync {
+    /// Set once on fresh art, before any rooms, fires or strips have been measured.
+    fn rig_snap(&mut self, _snap: art::pose::RigSnap) {}
     /// Pixels per tile.
     fn px(&self) -> i32;
     fn palette(&self) -> &Palette;
