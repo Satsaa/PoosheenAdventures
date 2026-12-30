@@ -1,6 +1,7 @@
 //! Pictures and words about places that were built, to be looked at.
 //!
 //! `insides [brief,...|all] [seeds, as 3 or 4..9] [--out folder] [--text]`
+//! Use e.g. temple@angelic,temple@solar to compare themes on a chosen seed.
 
 mod briefs;
 mod draw;
@@ -14,7 +15,9 @@ fn main() {
     let mut names: Vec<String> = briefs::ALL.map(String::from).to_vec();
     let mut seeds = 0..3;
     for a in std::env::args().skip(1) {
-        if let Some((x, y)) = a.split_once("..") {
+        if let Ok(seed) = a.parse::<u64>() {
+            seeds = seed..seed + 1;
+        } else if let Some((x, y)) = a.split_once("..") {
             seeds = x.parse().unwrap_or(0)..y.parse().unwrap_or(1);
         } else if a != "all" && !a.starts_with("--") && !a.contains('/') {
             names = a.split(',').map(String::from).collect();
@@ -30,7 +33,18 @@ fn main() {
     let brief_only = std::env::args().any(|a| a == "--short");
     for name in &names {
         for seed in seeds.clone() {
-            let brief = briefs::brief(&content, name, seed);
+            let (kind, theme) = name
+                .split_once('@')
+                .map_or((name.as_str(), None), |(k, t)| (k, Some(t)));
+            let mut brief = briefs::brief(&content, kind, seed);
+            if let Some(theme) = theme {
+                brief.theme = Some(
+                    content
+                        .themes
+                        .find(theme)
+                        .unwrap_or_else(|| panic!("no theme {theme}")),
+                );
+            }
             let start = Instant::now();
             let (inside, plan) = pa_inside::build_with_plan(&brief, &content, seed);
             let ms = start.elapsed().as_secs_f64() * 1e3;
