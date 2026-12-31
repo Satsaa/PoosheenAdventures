@@ -111,7 +111,11 @@ impl Stock {
             (what, if unit(id, 1) < 0.25 { -1.0 } else { 0.0 })
         };
         let side_at = side as usize;
-        let piece = self.pieces.walls.get(side_at, what, self.px, under);
+        // This is a material sample shared with straight masonry, independent of sprite settings.
+        let piece = self
+            .pieces
+            .walls
+            .get(side_at, what, self.px, under, art::Raster::default());
         let foot = falls(side_at) * (along - from);
         // The lowest row of a course is its joint, as on straight walls.
         let bit = piece.at(along - from, if under { foot + off } else { foot - off });

@@ -601,6 +601,7 @@ impl Viewer {
         let mut art = self.maker.art(world, self.settings.density());
         if let Some(fresh) = Arc::get_mut(&mut art) {
             fresh.rig_snap(self.settings.graphics.rig_snap());
+            fresh.raster(self.settings.graphics.raster());
         }
         self.bases.clear();
         self.studio = Some(if self.away {
@@ -1575,8 +1576,12 @@ impl Viewer {
         self.gauge.stop();
         let before = self.settings.density();
         let snap = self.settings.graphics.rig_snap();
+        let raster = self.settings.graphics.raster();
         let done = change(&mut self.settings.graphics);
-        if self.settings.density() != before || self.settings.graphics.rig_snap() != snap {
+        if self.settings.density() != before
+            || self.settings.graphics.rig_snap() != snap
+            || self.settings.graphics.raster() != raster
+        {
             self.begin_again();
         }
         self.pace.pause();

@@ -134,6 +134,8 @@ pub struct Acts {
 pub trait Art: Send + Sync {
     /// Set once on fresh art, before any rooms, fires or strips have been measured.
     fn rig_snap(&mut self, _snap: crate::settings::RigSnaps) {}
+    /// Sampling and outlines for model pictures, including the ones in buildings.
+    fn raster(&mut self, _raster: art::Raster) {}
     /// Pixels per tile.
     fn px(&self) -> i32;
     fn palette(&self) -> &Palette;

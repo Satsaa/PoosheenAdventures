@@ -387,6 +387,7 @@ impl Looks {
             under: false,
             pace: Pace::USUAL,
             snap: Default::default(),
+            raster: Default::default(),
         };
         self.bake_so(recipe, how)
     }
@@ -394,13 +395,18 @@ impl Looks {
     fn bake_so(&self, recipe: &Recipe, how: How) -> Fetch {
         match recipe {
             Recipe::Tile(key) => self.tile(key, how),
-            Recipe::House { like, row, part } => {
-                self.house(&self.plan(like), *row, *part, how.under)
-            }
+            Recipe::House { like, row, part } => self.house(&self.plan(like), *row, *part, how),
             Recipe::Model { look, clip, view } => self.things.bake(look, clip, *view, how),
             Recipe::Mirrored(_) if how.under => Fetch::Never,
             Recipe::Mirrored(of) => self.bake_so(of, How { under: true, ..how }),
             Recipe::Paced { pace, of } => self.bake_so(of, How { pace: *pace, ..how }),
+            Recipe::Rasterized { raster, of } => self.bake_so(
+                of,
+                How {
+                    raster: *raster,
+                    ..how
+                },
+            ),
             Recipe::Snapped {
                 degrees,
                 pixels,
@@ -457,18 +463,16 @@ impl Looks {
         })
     }
 
-    fn house(&self, plan: &Plan, row: u8, part: u8, mirrored: bool) -> Fetch {
-        let made = self.building(plan, row, part, mirrored);
+    fn house(&self, plan: &Plan, row: u8, part: u8, how: How) -> Fetch {
+        let made = self.building(plan, row, part, how);
         made.map_or(Fetch::Never, |b| Fetch::Ready(Strip::still(b)))
     }
 
     /// One strip of a building is made at a time, and all its rows with it.
-    fn building(&self, plan: &Plan, row: u8, part: u8, mirrored: bool) -> Option<Bitmap> {
-        let mut out = if mirrored {
-            self.baker.building_mirrored(plan, row, part)?
-        } else {
-            self.baker.building(plan, row, part)?
-        };
+    fn building(&self, plan: &Plan, row: u8, part: u8, how: How) -> Option<Bitmap> {
+        let mut out = self
+            .baker
+            .building_with(plan, row, part, how.under, how.raster)?;
         // A pane somebody sits behind shines at night only. A pixel has one color, so the other goes beside it.
         let shells = &self.content.shells;
         let shell = usize::from(plan.building.shell);
@@ -526,6 +530,10 @@ impl Art for Looks {
         self.things.snap = snap;
     }
 
+    fn raster(&mut self, raster: art::Raster) {
+        self.things.raster = raster;
+    }
+
     fn px(&self) -> i32 {
         self.px
     }
@@ -538,12 +546,15 @@ impl Art for Looks {
         let Some(piece) = piece_of(id) else {
             return self.things.strip(id);
         };
-        let how = How::of(id);
+        let how = How {
+            raster: self.things.raster,
+            ..How::of(id)
+        };
         match self.key(piece) {
             None => Fetch::Never,
             Some(Key::Shell { plan, row, part }) => self
                 .lot(plan)
-                .map_or(Fetch::Never, |p| self.house(&p, row, part, how.under)),
+                .map_or(Fetch::Never, |p| self.house(&p, row, part, how)),
             Some(key) => self.tile(&key, how),
         }
     }
@@ -571,7 +582,7 @@ impl Art for Looks {
         let id = id.upright();
         let recipe = match piece_of(id) {
             None => {
-                let recipe = self.things.recipe(id)?;
+                let recipe = self.things.recipe(id)?.raster(self.things.raster);
                 let snap = self.things.snap_for(id);
                 if snap == art::pose::RigSnap::default() {
                     recipe
@@ -588,7 +599,8 @@ impl Art for Looks {
                     like: self.lot(plan)?.building.clone(),
                     row,
                     part,
-                },
+                }
+                .raster(self.things.raster),
                 key if id.pace() != Pace::USUAL => Recipe::Paced {
                     pace: id.pace(),
                     of: Box::new(Recipe::Tile(key)),

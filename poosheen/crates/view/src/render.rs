@@ -1789,7 +1789,7 @@ impl Renderer {
         self.forget_ground();
     }
 
-    /// A change of density or rig makes a new studio even in the same world. Reuse the pages before the first
+    /// A change of density, rig or raster makes a new studio even in the same world. Reuse the pages before the first
     /// pictures arrive, or the atlas would grow to hold all the old ones too.
     pub(crate) fn studio(&mut self, studio: &crate::Studio, paces: crate::Paces) {
         let realm = studio.realm;

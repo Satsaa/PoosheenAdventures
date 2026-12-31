@@ -28,6 +28,8 @@ thread_local! {
     static OFFSETS: RefCell<Vec<[f32; 2]>> = const { RefCell::new(Vec::new()) };
     static MASK: RefCell<[u16;N*N]> = const {RefCell::new([0;N*N])};
     #[cfg(test)]
+    static GAME: std::cell::Cell<Option<pa_art::Raster>> = const { std::cell::Cell::new(None) };
+    #[cfg(test)]
     static REVERSE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     #[cfg(test)]
     static RIDGE: RefCell<Vec<usize>> = const { RefCell::new(Vec::new()) };
@@ -208,6 +210,12 @@ pub extern "C" fn bake(
     }
     OFFSETS.with_borrow_mut(|samples| samples.resize(model.parts.len() * N * N, [0.; 2]));
     let baker = Baker::new(&model, PX as u16).continuous(continuous != 0);
+    #[cfg(test)]
+    let baker = if let Some(options) = GAME.get() {
+        baker.raster(options)
+    } else {
+        baker
+    };
     let b = if area != 0 {
         MASK.with_borrow(|mask| {
             let keep =
@@ -321,6 +329,34 @@ mod tests {
                 .map(|p| [p[0], p[1], p[2]])
                 .collect()
         })
+    }
+
+    #[test]
+    fn game_baker_matches_inspector_fill_counts() {
+        // Reference counts from the inspector's independent polygon clipper
+        // with external masks disabled here. Both models of a pair count.
+        for (kind, turn, tilt, yaw, size, width, counts) in [
+            (4, 342.4, 180., 0., 18., 4., [98, 98, 98]),
+            (5, 64.7, -10.9, -19.8, 18., 4., [92, 92, 92]),
+            (3, 0., 0., 0., 18., 1., [0, 0, 16]),
+            (3, 0., 0., 0., 18., 4., [64, 64, 66]),
+            (1, 44.7, 140.2, -13.1, 28., 4., [1220, 1220, 1220]),
+            (2, 244.6, 157.4, 0., 18., 4., [179, 179, 179]),
+        ] {
+            for (i, expected) in counts.into_iter().enumerate() {
+                GAME.set(Some(pa_art::Raster {
+                    area: true,
+                    trim: i > 0,
+                    balance: i == 2,
+                    continuous: false,
+                    ink: false,
+                    ..Default::default()
+                }));
+                bake(kind, turn, tilt, yaw, size, width, 5, 0., 0., 1, 1, 0);
+                GAME.set(None);
+                assert_eq!(fill().len(), expected, "kind {kind} at {turn}° mode {i}");
+            }
+        }
     }
 
     #[test]

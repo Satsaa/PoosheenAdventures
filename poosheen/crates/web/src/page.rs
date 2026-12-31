@@ -104,8 +104,8 @@ thread_local! {
 struct Chosen {
     preset: &'static str,
     level: &'static str,
-    /// The number of each choice, whether it was made on its own, and the values of its knobs where it has its own.
-    at: Vec<(usize, bool, Vec<Turned>)>,
+    /// Each choice, whether it was made on its own, its knobs and whether it is visible.
+    at: Vec<(usize, bool, Vec<Turned>, bool)>,
 }
 
 /// A knob: its value as a number and in words, and whether that is the usual one.
@@ -119,7 +119,12 @@ impl Chosen {
                 let usual = (v - g.knob_usual(e.knob)).abs() < 1e-5;
                 (settings::round(v), e.say(v), usual)
             });
-            (g.at(s.what), g.is_own(s.what), own.collect())
+            (
+                g.at(s.what),
+                g.is_own(s.what),
+                own.collect(),
+                g.visible(s.what),
+            )
         });
         Self {
             preset: g.preset(),
@@ -633,6 +638,7 @@ impl Host for Page {
                 let previous = &shared.now.graphics;
                 let changed = *previous != s.graphics
                     && (previous.rig_snap() != s.graphics.rig_snap()
+                        || previous.raster() != s.graphics.raster()
                         || previous.paces() != s.graphics.paces());
                 if changed {
                     shared.animation = shared.animation.wrapping_add(1);

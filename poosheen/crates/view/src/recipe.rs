@@ -35,6 +35,24 @@ pub enum Recipe {
         pixels: Option<bool>,
         of: Box<Recipe>,
     },
+    /// A model or building with a different sampling rule or outline.
+    Rasterized {
+        raster: art::Raster,
+        of: Box<Recipe>,
+    },
+}
+
+impl Recipe {
+    pub(crate) fn raster(self, raster: art::Raster) -> Self {
+        if raster == art::Raster::default() {
+            self
+        } else {
+            Self::Rasterized {
+                raster,
+                of: Box::new(self),
+            }
+        }
+    }
 }
 
 /// How to come by a model.
@@ -66,6 +84,7 @@ wire_choices! {
         3 Mirrored(of),
         4 Paced { pace, of },
         5 Snapped { degrees, pixels, of },
+        6 Rasterized { raster, of },
     }
     Look {
         0 Plain(model),

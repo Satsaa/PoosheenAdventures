@@ -195,6 +195,7 @@ pub struct Studio {
     palette: Palette,
     grown: Vec<Grown>,
     pub(super) snap: RigSnaps,
+    raster: art::Raster,
     paces: Paces,
     /// By pixels to a tile.
     looks: BTreeMap<i32, Arc<Looks>>,
@@ -207,23 +208,25 @@ impl Studio {
             content,
             grown: Vec::new(),
             snap: RigSnaps::default(),
+            raster: art::Raster::default(),
             paces: Paces::default(),
             looks: BTreeMap::new(),
         }
     }
 
     pub fn animation(&mut self, graphics: &Graphics) -> bool {
-        let (snap, paces) = (graphics.rig_snap(), graphics.paces());
-        if (snap, paces) == (self.snap, self.paces) {
+        let next = (graphics.rig_snap(), graphics.raster(), graphics.paces());
+        if next == (self.snap, self.raster, self.paces) {
             return false;
         }
-        (self.snap, self.paces) = (snap, paces);
+        (self.snap, self.raster, self.paces) = next;
         self.looks.clear();
         true
     }
 
     fn baker<'m>(&self, model: &'m Model, mover: Mover, px: i32) -> Baker<'m> {
         Baker::new(model, px as u16)
+            .raster(self.raster)
             .rig_snap(self.snap.at(mover))
             .paced(self.paces.at(mover).times())
     }
@@ -240,6 +243,7 @@ impl Studio {
             .or_insert_with(|| {
                 let mut looks = Looks::of(content.clone(), grown.clone(), px);
                 looks.rig_snap(self.snap);
+                looks.raster(self.raster);
                 Arc::new(looks)
             })
             .clone()

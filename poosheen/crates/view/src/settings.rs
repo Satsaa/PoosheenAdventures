@@ -312,15 +312,82 @@ settings! {
         usual: Usual::Always(0),
         cost: 0,
     }
+    Ink {
+        id: "raster-ink",
+        name: "Ink outlines",
+        icon: "M4 20l2-6L17 3l4 4L10 18zM14 6l4 4M6 14l4 4",
+        choices: NO_YES,
+        usual: Usual::Always(1),
+        cost: 0,
+    }
+    Join {
+        id: "raster-join",
+        name: "Continuous lines",
+        icon: "M3 19h6v-5h6V9h6V4",
+        choices: NO_YES,
+        usual: Usual::Always(1),
+        cost: 0,
+    }
+    Area {
+        id: "raster-area",
+        name: "Fill over 50%",
+        icon: "M4 4h16v16H4zM4 20L20 4M9 20L20 9M14 20l6-6",
+        choices: NO_YES,
+        usual: Usual::Always(0),
+        cost: 0,
+    }
+    Trim {
+        id: "raster-trim",
+        name: "Trim stray pixels",
+        icon: "M4 5h8v8h8v7H4zM16 4l5 5M21 4l-5 5",
+        choices: NO_YES,
+        usual: Usual::Always(1),
+        cost: 0,
+    }
+    Balance {
+        id: "raster-balance",
+        name: "Balance spans",
+        icon: "M9 4h6M6 9h12M3 14h18M6 19h12",
+        choices: NO_YES,
+        usual: Usual::Always(0),
+        cost: 0,
+    }
+    Local {
+        id: "raster-local",
+        name: "Vertex directions",
+        icon: "M5 19V5h14M15 1l4 4-4 4M1 15l4 4 4-4",
+        choices: NO_YES,
+        usual: Usual::Always(1),
+        cost: 0,
+    }
 }
 
 impl What {
+    /// Choices that must be on for this one to affect the picture.
+    pub const fn requires(self) -> &'static [Self] {
+        match self {
+            Self::Trim | Self::Balance => &[Self::Area],
+            Self::Local => &[Self::Area, Self::Balance],
+            _ => &[],
+        }
+    }
+
+    /// Frame counts can change within a studio. Other baking options replace it.
+    pub(crate) const fn rebakes(self) -> bool {
+        use What::*;
+        matches!(
+            self,
+            Density | RigRotation | RigPixels | Ink | Join | Area | Trim | Balance | Local
+        )
+    }
+
     /// Display order is independent of the indices used in saved state and
     /// in the live values sent to the browser. Shared by both panels.
     const fn section(self) -> (u8, &'static str) {
         use What::*;
         match self {
-            Motion | Density | RigRotation | RigPixels => (0, "Baking options"),
+            Motion | Density | RigRotation | RigPixels | Ink | Join | Area | Trim | Balance
+            | Local => (0, "Baking options"),
             Lamps | Bloom | Fine | Darkness | Haze | Color => (1, "Lighting and color"),
             Sun | LampShadows | Soft | Grain | Zoomed | Clouds => (2, "Shadows"),
             Particles | Reflections | Shores | Weather | Float => (3, "World effects"),
@@ -526,6 +593,30 @@ impl Graphics {
             Knob::MotionBosses,
         ];
         crate::Paces::new(self.knob(Knob::MotionAll), each.map(|k| self.knob(k)))
+    }
+
+    /// Refinements stay saved while their sampling rule is turned off.
+    pub fn visible(&self, what: What) -> bool {
+        what.requires().iter().all(|w| self.on(*w))
+    }
+
+    /// Inactive choices take their defaults so they don't split the picture cache.
+    pub fn raster(&self) -> art::Raster {
+        let active = |w| {
+            if self.visible(w) {
+                self.on(w)
+            } else {
+                self.usual(w) > 0
+            }
+        };
+        art::Raster {
+            ink: self.on(What::Ink),
+            continuous: self.on(What::Join),
+            area: self.on(What::Area),
+            trim: active(What::Trim),
+            balance: active(What::Balance),
+            local: active(What::Local),
+        }
     }
 
     pub fn rig_snap(&self) -> RigSnaps {
@@ -981,7 +1072,7 @@ impl Panel {
     /// The knobs of a setting are only listed while it has values of its own.
     fn rows(g: &Graphics) -> Vec<Row> {
         let mut out = vec![Row::All];
-        let mut settings: Vec<_> = ALL.iter().collect();
+        let mut settings: Vec<_> = ALL.iter().filter(|s| g.visible(s.what)).collect();
         settings.sort_by_key(|s| s.what.section().0);
         for s in settings {
             out.push(Row::One(s));
@@ -1112,6 +1203,35 @@ mod tests {
         }
         assert_eq!(halvings(1.0), "1/2 at 4x, 1/4 at 2x, 1/8 at 1x");
         assert_eq!(halvings(0.0), "never");
+    }
+
+    #[test]
+    fn inactive_raster_choices_are_saved_but_share_the_same_picture() {
+        let mut g = Graphics::default();
+        let usual = art::Raster::default();
+        assert_eq!(g.raster(), usual);
+        for choice in ["raster-trim=off", "raster-balance=on", "raster-local=off"] {
+            let what = g.say(choice).unwrap();
+            assert!(!g.visible(what));
+            assert_eq!(g.raster(), usual);
+        }
+        g.choose("low").unwrap();
+        let mut g: Graphics = ron::from_str(&ron::to_string(&g).unwrap()).unwrap();
+        g.say("raster-area=on").unwrap();
+        assert!(g.visible(What::Local));
+        assert_eq!(
+            g.raster(),
+            art::Raster {
+                area: true,
+                trim: false,
+                balance: true,
+                local: false,
+                ..usual
+            }
+        );
+        g.say("raster-balance=off").unwrap();
+        assert!(!g.visible(What::Local));
+        assert!(g.raster().local && !g.on(What::Local));
     }
 
     #[test]
@@ -1364,6 +1484,8 @@ mod tests {
     #[test]
     fn all_can_be_reached_by_keys() {
         let (mut p, mut g) = (Panel::default(), Graphics::default());
+        g.say("raster-area=on").unwrap();
+        g.say("raster-balance=on").unwrap();
         for _ in 0..=ALL.len() {
             let before = p.lines(&g);
             let row = before

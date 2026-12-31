@@ -111,6 +111,7 @@ struct Cast {
 
 /// Where walls are built: the picture of a strip, with one more pixel to each side.
 struct Site<'a> {
+    raster: art::Raster,
     stock: &'a Stock,
     x0: i32,
     y0: i32,
@@ -213,7 +214,7 @@ impl Site<'_> {
     /// Puts a piece on a face, with its spot in this column and at this height.
     fn put(&mut self, f: &Face, what: What, (x, z): (i32, i32), cast: &Cast) {
         let works = &self.stock.pieces.walls;
-        let piece = works.get(f.side, what, self.stock.px, f.under);
+        let piece = works.get(f.side, what, self.stock.px, f.under, self.raster);
         let (x, y) = f.spot(x, z);
         for (i, bit) in piece.bits.iter().enumerate() {
             let (px, py) = (
@@ -643,6 +644,7 @@ impl House<'_> {
             [5, 6].map(|n| 0.8 + (unit(dice, n) * 3.0).floor() * 0.2)
         };
         let mut site = Site {
+            raster: self.raster,
             stock,
             stone_size,
             west: self.b.at.x * stock.px,

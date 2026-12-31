@@ -78,12 +78,7 @@ fn trials(now: &Graphics) -> Vec<(String, Graphics)> {
     let now = free(now.clone());
     let mut all = Vec::new();
     // Other pixels would all have to be made first, and what is shown in place of the picture is none.
-    let left_out = |w| {
-        matches!(
-            w,
-            What::Rate | What::Debug | What::Density | What::RigRotation | What::RigPixels
-        )
-    };
+    let left_out = |w: What| w.rebakes() || matches!(w, What::Rate | What::Debug);
     for s in ALL.iter().filter(|s| !left_out(s.what) && now.on(s.what)) {
         let mut g = now.clone();
         g.set(s.what, 0);
@@ -457,7 +452,7 @@ mod tests {
                 .iter()
                 .filter(|t| t.0.split_once('=').is_some_and(|n| n.0 == s.id))
                 .collect();
-            let there = now.on(s.what) && !matches!(s.what, What::Debug | What::Density);
+            let there = now.on(s.what) && s.what != What::Debug && !s.what.rebakes();
             let more = if s.what == What::Motion { 2 } else { 0 };
             assert_eq!(tried.len(), usize::from(there) * (1 + more), "{}", s.id);
             for o in ALL.iter().filter(|_| there) {

@@ -24,14 +24,14 @@ use crate::bake::{Stock, crop, line};
 use crate::key::{Key, Layer};
 use crate::lay::Laid;
 use crate::noise::{hash, unit};
-use art::{Bitmap, Texel};
+use art::{Bitmap, Raster, Texel};
 use content::{Ref, RoofForm, RoofLine, Shell};
 use core_::{Building, Point};
 use form::{Block, S, blocks};
 use look::Choice;
 pub use piece::Pieces;
 use ruin::Left;
-use std::sync::OnceLock;
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 /// A building apart from where it stands, with what its pieces have in common, worked out when first needed.
 pub struct Plan {
@@ -41,9 +41,9 @@ pub struct Plan {
     /// See [`Plan::room`], for each strip.
     rooms: OnceLock<Vec<[i32; 4]>>,
     /// What is seen in each strip, and what lies on its roofs.
-    parts: Vec<OnceLock<Strip>>,
+    parts: Vec<StripCache>,
     /// The same as water before it sees it, for those strips that stand at any.
-    below: Vec<OnceLock<Strip>>,
+    below: Vec<StripCache>,
 }
 
 /// What is seen at each pixel of a strip and one more to each side, what lies on its roofs there, if it has any, and
@@ -53,6 +53,26 @@ type Strip = (
     Vec<Option<cover::Laid>>,
     Vec<Option<wall::Built>>,
 );
+
+/// Keep only the latest settings for each strip and model. Workers still using an older drawing keep their copy.
+type Cached<T> = (Raster, Arc<T>);
+
+#[derive(Default)]
+struct StripCache(Mutex<Option<Cached<Strip>>>);
+
+impl StripCache {
+    fn get(&self, settings: Raster, draw: impl FnOnce() -> Strip) -> Arc<Strip> {
+        let mut cached = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((raster, strip)) = &*cached
+            && *raster == settings
+        {
+            return strip.clone();
+        }
+        let strip = Arc::new(draw());
+        *cached = Some((settings, strip.clone()));
+        strip
+    }
+}
 
 impl Plan {
     /// Tiles across a strip.
@@ -82,7 +102,7 @@ impl Plan {
 
     pub fn new(building: Building) -> Self {
         let parts = Self::parts(&building);
-        let none = || (0..parts).map(|_| OnceLock::new()).collect();
+        let none = || (0..parts).map(|_| StripCache::default()).collect();
         Self {
             building,
             whole: OnceLock::new(),
@@ -119,16 +139,23 @@ impl Plan {
 
     /// What stands on a row of tiles in a strip.
     pub(crate) fn picture(&self, stock: &Stock, row: u8, part: u8) -> Option<Bitmap> {
-        self.drawn(stock, row, part, false)
+        self.drawn(stock, row, part, false, Raster::default())
     }
 
     /// What water shows of that. It is built anew as the water sees it, from below, of pieces baked for that: nothing
     /// is taken from the upright picture. A pixel is as far below the ground it stands on as it is high.
     pub(crate) fn mirrored(&self, stock: &Stock, row: u8, part: u8) -> Option<Bitmap> {
-        self.drawn(stock, row, part, true)
+        self.drawn(stock, row, part, true, Raster::default())
     }
 
-    fn drawn(&self, stock: &Stock, row: u8, part: u8, under: bool) -> Option<Bitmap> {
+    pub(crate) fn drawn(
+        &self,
+        stock: &Stock,
+        row: u8,
+        part: u8,
+        under: bool,
+        settings: Raster,
+    ) -> Option<Bitmap> {
         let strips = if under { &self.below } else { &self.parts };
         let hits = strips.get(usize::from(part))?;
         let (blocks, left) = self.whole.get_or_init(|| {
@@ -138,12 +165,13 @@ impl Plan {
         });
         let mut house = House::new(stock, &self.building, blocks.clone());
         house.left = Some(left);
+        house.raster = settings;
         let frame = if under {
             Frame::below(&house, i32::from(part))
         } else {
             Frame::of(&house, i32::from(part))
         };
-        let strip = hits.get_or_init(|| {
+        let strip = hits.get(settings, || {
             let hits = raster(&house, &frame);
             let laid = house.clad(stock, &hits, &frame);
             let built = house.build(stock, &hits, &frame);
@@ -153,7 +181,7 @@ impl Plan {
         let ups = tiles.filter(|x| *x < i32::from(self.building.w));
         let up = ups.map(|x| self.building.stand(x, i32::from(row)).up).min();
         let low = i32::from(up.unwrap_or(0)) * stock.px;
-        (row < self.building.h).then(|| paint(stock, &house, strip, &frame, (i32::from(row), low)))
+        (row < self.building.h).then(|| paint(stock, &house, &strip, &frame, (i32::from(row), low)))
     }
 }
 
@@ -386,6 +414,7 @@ struct House<'a> {
     shell: &'a Shell,
     blocks: Vec<Block>,
     choice: Choice,
+    raster: Raster,
     battlement: run::Battlement,
     /// Ramp of the beams in its walls.
     beams: u16,
@@ -460,6 +489,7 @@ impl<'a> House<'a> {
             shell,
             blocks,
             choice: Choice::of(stock, b),
+            raster: Raster::default(),
             battlement: run::Battlement::of(b, px),
             beams: shell
                 .frame

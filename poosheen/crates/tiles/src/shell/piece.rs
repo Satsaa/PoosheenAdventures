@@ -5,7 +5,7 @@
 use super::form::SIDES;
 use super::joinery::Works;
 use crate::noise::{Quickly, hash, unit};
-use art::Baker;
+use art::{Baker, Raster};
 use content::model::{Bone, Clip, Grain, Join, Mark, Part, Shape, Skin};
 use content::{CoverForm, Model, Ref};
 use core_::Dir8;
@@ -88,20 +88,22 @@ pub struct Baked {
 /// Those baked so far.
 #[derive(Default)]
 pub struct Pieces {
-    roofs: Mutex<HashMap<Name, Arc<Baked>, Quickly>>,
+    roofs: Mutex<HashMap<Name, super::Cached<Baked>, Quickly>>,
     /// What walls are built of.
     pub walls: Works,
 }
 
 impl Pieces {
-    pub fn get(&self, name: Name, px: i32) -> Arc<Baked> {
+    pub fn get(&self, name: Name, px: i32, raster: Raster) -> Arc<Baked> {
         let known = || self.roofs.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(b) = known().get(&name) {
+        if let Some((settings, b)) = known().get(&name)
+            && *settings == raster
+        {
             return b.clone();
         }
         // Two workers may bake the same one at the same time. It comes out the same.
-        let baked = Arc::new(bake(name, px));
-        known().insert(name, baked.clone());
+        let baked = Arc::new(bake(name, px, raster));
+        known().insert(name, (raster, baked.clone()));
         baked
     }
 }
@@ -267,7 +269,7 @@ fn tuft(kit: &mut Kit, size: u8, kind: u8) -> f32 {
     half[1]
 }
 
-fn bake(name: Name, px: i32) -> Baked {
+fn bake(name: Name, px: i32, raster: Raster) -> Baked {
     let mut kit = Kit {
         parts: Vec::new(),
         marks: Vec::new(),
@@ -440,7 +442,9 @@ fn bake(name: Name, px: i32) -> Baked {
         clips: [("idle".to_owned(), Clip::still())].into(),
         ..Model::default()
     };
-    let b = Baker::new(&model, px as u16).bake("idle", 0, view);
+    let b = Baker::new(&model, px as u16)
+        .raster(raster)
+        .bake("idle", 0, view);
     dots(&b, lift as i32, along, inward)
 }
 

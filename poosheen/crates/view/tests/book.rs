@@ -667,5 +667,10 @@ fn changing_animation_rebuilds_an_open_page() {
     assert!(book.animation(&graphics));
     let still = walk(&mut book);
     assert!(book.frame(0.0, f64::MAX).unwrap() == still);
+    graphics.say("raster-trim=off").unwrap();
+    assert!(!book.animation(&graphics));
+    graphics.say("raster-ink=off").unwrap();
+    assert!(book.animation(&graphics));
+    assert!(walk(&mut book) != still);
     book.animation(&pa_view::settings::Graphics::default());
 }

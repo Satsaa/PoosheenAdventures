@@ -763,6 +763,9 @@ fn each(
         for (i, choice) in s.choices.iter().enumerate() {
             if i != best.at(s.what) {
                 let mut g = best.clone();
+                for &parent in s.what.requires() {
+                    g.set(parent, 1);
+                }
                 g.set(s.what, i);
                 rows.push((format!("{}={}", s.id, choice.name), g));
             }
@@ -773,7 +776,9 @@ fn each(
     // make its pictures anew for a change comes last, by itself.
     let mut found: Vec<Option<Row>> = rows.iter().map(|_| None).collect();
     let anew = |g: &Graphics| {
-        g.value(What::Density) != best.value(What::Density) || g.rig_snap() != best.rig_snap()
+        g.value(What::Density) != best.value(What::Density)
+            || g.rig_snap() != best.rig_snap()
+            || g.raster() != best.raster()
     };
     for round in 0..=ROUNDS {
         for ((_, g), found) in rows.iter().zip(&mut found) {

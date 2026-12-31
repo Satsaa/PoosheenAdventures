@@ -7,7 +7,7 @@
 
 use super::form::{SE, SW};
 use crate::noise::{Quickly, hash, unit};
-use art::{Baker, Cover};
+use art::{Baker, Cover, Raster};
 use content::model::{Bone, Clip, Join, Mark, Part, Shape, Skin, V3};
 use content::{Head, Model, Ref};
 use core_::Dir8;
@@ -144,18 +144,20 @@ type Which = (u8, bool, What);
 
 /// Those baked so far.
 #[derive(Default)]
-pub struct Works(Mutex<HashMap<Which, Arc<Drawn>, Quickly>>);
+pub struct Works(Mutex<HashMap<Which, super::Cached<Drawn>, Quickly>>);
 
 impl Works {
     /// `under` is for what water shows: the same piece, seen from as far below as the viewer is above.
-    pub fn get(&self, side: usize, what: What, px: i32, under: bool) -> Arc<Drawn> {
+    pub fn get(&self, side: usize, what: What, px: i32, under: bool, raster: Raster) -> Arc<Drawn> {
         let known = || self.0.lock().unwrap_or_else(PoisonError::into_inner);
         let name = (side as u8, under, what);
-        if let Some(d) = known().get(&name) {
+        if let Some((settings, d)) = known().get(&name)
+            && *settings == raster
+        {
             return d.clone();
         }
-        let drawn = Arc::new(bake(side, what, px, under));
-        known().insert(name, drawn.clone());
+        let drawn = Arc::new(bake(side, what, px, under, raster));
+        known().insert(name, (raster, drawn.clone()));
         drawn
     }
 
@@ -420,7 +422,7 @@ fn crack_size(px: f32, side: usize) -> [f32; 2] {
     [(0.7 * px / slant(side)).round(), (0.62 * px).round()]
 }
 
-fn bake(side: usize, what: What, px: i32, under: bool) -> Drawn {
+fn bake(side: usize, what: What, px: i32, under: bool, raster: Raster) -> Drawn {
     let p = px as f32;
     let mut kit = Kit {
         px: p,
@@ -459,7 +461,7 @@ fn bake(side: usize, what: What, px: i32, under: bool) -> Drawn {
     } else {
         Baker::new(&model, px as u16)
     };
-    let b = baker.bake("idle", 0, Dir8::ALL[side]);
+    let b = baker.raster(raster).bake("idle", 0, Dir8::ALL[side]);
     let k = slant(side);
     let (w, h) = (i32::from(b.w), i32::from(b.h));
     let is_kept = |x: i32, y: i32, height: u8| {
@@ -1070,7 +1072,7 @@ mod tests {
     /// The pixels of a piece, by column and by height above its spot, of which the lowest is 1.
     /// In water that is how far below it.
     fn pixels(side: usize, what: What, px: i32, under: bool) -> Vec<(i32, i32, Bit)> {
-        let d = bake(side, what, px, under);
+        let d = bake(side, what, px, under, Raster::default());
         let all = d.bits.iter().enumerate().map(|(i, bit)| {
             let (x, y) = (d.x0 + i as i32 % d.w, d.y0 + i as i32 / d.w);
             let up = falls(side) * x - y;

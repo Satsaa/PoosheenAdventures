@@ -164,6 +164,40 @@ fn a_moment_always_looks_the_same() {
     assert!(look(&mut fresh, &mut v) == once, "a new start looks new");
 }
 
+#[test]
+fn raster_choices_travel_with_models_and_reflections() {
+    let c = content();
+    let tree = c.models.find("tree").unwrap();
+    let id = Things::new(c.clone(), 32)
+        .id(tree, "idle", Dir8::S)
+        .paced(pa_view::Pace::STILL);
+    let mut oven = Oven::new(c.clone());
+    let mut graphics = Graphics::default();
+    graphics.say("rig-rotation=15").unwrap();
+    let mut names = std::collections::HashSet::new();
+    for choice in [
+        "raster-ink=on",
+        "raster-ink=off",
+        "raster-area=on",
+        "raster-balance=on",
+    ] {
+        graphics.say(choice).unwrap();
+        let mut looks = Looks::new(c.clone(), 32);
+        looks.rig_snap(graphics.rig_snap());
+        looks.raster(graphics.raster());
+        for id in [id, id.mirrored()] {
+            let recipe = looks.recipe(id).unwrap();
+            assert!(
+                names.insert(kept::picture(32, &recipe)),
+                "{choice} reused a picture"
+            );
+            let here = kept::put_strip(&looks.strip(id));
+            let away = kept::put_strip(&oven.bake(32, &recipe));
+            assert!(!here.is_empty() && here == away, "{id:?} for {choice}");
+        }
+    }
+}
+
 /// Someone else who knows nothing of the world makes the same pictures from their recipes, and so does whoever reads
 /// them from the disk.
 #[test]
@@ -604,8 +638,23 @@ fn every_graphics_setting_and_knob_is_seen_somewhere() {
         });
         assert!(settled, "it never stays the same at {at:?}, {event}");
         left.retain(|text| {
+            // Compare refinements against their parent rule alone.
+            let parents = text
+                .split_once('=')
+                .and_then(|(id, _)| What::find(id))
+                .map_or(&[][..], What::requires);
+            let baseline = if parents.is_empty() {
+                None
+            } else {
+                v.draw_by(|g| {
+                    for &parent in parents {
+                        g.set(parent, 1);
+                    }
+                });
+                Some(look(&mut off, &mut v))
+            };
             v.draw_by(|g| g.say(text).map(|_| ())).expect("a setting");
-            let same = look(&mut off, &mut v) == all;
+            let same = &look(&mut off, &mut v) == baseline.as_ref().unwrap_or(&all);
             v.draw_by(|g| g.clone_from(&usual));
             // Pictures and snow of another density take a while to be there again.
             let back = (0..6).position(|_| look(&mut off, &mut v) == all);

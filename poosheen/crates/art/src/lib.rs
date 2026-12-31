@@ -30,8 +30,8 @@ mod web;
 mod whole;
 
 pub use bake::{
-    Baker, Drawing, Fire, Measured, PreviewLayers, PreviewPixel, Room, TextureQuad, measure,
-    measure_way,
+    Baker, Drawing, Fire, Measured, PreviewLayers, PreviewPixel, Raster, Room, TextureQuad,
+    measure, measure_way,
 };
 pub use cast::Part;
 pub use line::Line;

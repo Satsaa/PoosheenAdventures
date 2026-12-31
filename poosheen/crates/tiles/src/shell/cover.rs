@@ -264,6 +264,7 @@ struct Slope<'a> {
 
 /// Where pieces are laid: the picture of a strip, with one more pixel to each side.
 struct Bed<'a> {
+    raster: art::Raster,
     stock: &'a Stock,
     hits: &'a [Option<Hit>],
     x0: i32,
@@ -304,7 +305,7 @@ impl Bed<'_> {
         own: i8,
         is: impl Fn(u16, &Hit, i32) -> bool,
     ) {
-        let piece = self.stock.pieces.get(name, self.stock.px);
+        let piece = self.stock.pieces.get(name, self.stock.px, self.raster);
         let cap = matches!(name, Name::Cap { .. });
         // Steps by which a line darkens what it lies on: at the lower end of a piece, and beside it. Bundles of straw go
         // over into each other, and a slope seen from the side has more lines than room for them.
@@ -794,6 +795,7 @@ impl House<'_> {
             return Vec::new();
         }
         let mut bed = Bed {
+            raster: self.raster,
             stock,
             hits,
             x0: room.x0 - 1,
@@ -1164,7 +1166,9 @@ mod tests {
                         };
                         let rise = (long as f32 * course.slant * steep).round() as i32;
                         let up = [long * course.inward[0], long * course.inward[1] - rise];
-                        let piece = stock.pieces.get(name, i32::from(px));
+                        let piece = stock
+                            .pieces
+                            .get(name, i32::from(px), art::Raster::default());
                         let n = free(&piece, course.along.map(|v| v * course.wide), up);
                         let [wide, long] = room(p);
                         assert!(
@@ -1369,7 +1373,10 @@ mod tests {
                         kind,
                     };
                     let mut steps = std::collections::BTreeMap::new();
-                    for d in &stock.pieces.get(name, i32::from(px)).dots {
+                    let piece = stock
+                        .pieces
+                        .get(name, i32::from(px), art::Raster::default());
+                    for d in &piece.dots {
                         if let Dot::Full { step, .. } = d {
                             *steps.entry(*step).or_insert(0i32) += 1;
                         }

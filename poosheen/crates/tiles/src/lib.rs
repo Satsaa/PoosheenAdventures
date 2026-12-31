@@ -407,6 +407,18 @@ impl Tileset {
         plan.mirrored(&self.stock, row, part)
     }
 
+    /// A building row with the given settings for its roof and wall models, seen directly or in water.
+    pub fn building_with(
+        &self,
+        plan: &Plan,
+        row: u8,
+        part: u8,
+        mirrored: bool,
+        raster: art::Raster,
+    ) -> Option<art::Bitmap> {
+        plan.drawn(&self.stock, row, part, mirrored, raster)
+    }
+
     /// How far a strip of a building may reach from the building's spot, without drawing it: left, up, right, down.
     pub fn building_room(&self, plan: &Plan, part: u8) -> [i32; 4] {
         plan.room(&self.stock, part)

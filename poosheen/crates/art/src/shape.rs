@@ -82,7 +82,7 @@ impl Faces {
         self.many += 1;
     }
 
-    fn all(&self) -> &[(V3, f32)] {
+    pub(crate) fn all(&self) -> &[(V3, f32)] {
         &self.planes[..self.many]
     }
 

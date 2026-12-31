@@ -1,7 +1,9 @@
 //! Looks at each solid by itself: how far away it is at every pixel, whether or not something is in front.
 
+pub(crate) mod coverage;
 mod path;
 mod ridge;
+mod spans;
 use ridge::Ridge;
 
 use crate::grain::stands_out;
@@ -56,7 +58,7 @@ impl Frame {
     }
 }
 
-/// Optional diagnostic raster rules. The normal bake samples pixel centres.
+/// Optional per-pose coverage. The normal bake samples pixel centres.
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Sampling<'a> {
     pub keep: Option<&'a (dyn Fn(usize, i32, i32) -> bool + Sync)>,

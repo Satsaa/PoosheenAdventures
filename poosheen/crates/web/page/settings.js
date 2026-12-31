@@ -136,7 +136,8 @@ export function settings(wish) {
     line.classList.toggle("many", s.choices.length > MANY || s.id === "rig-pixels");
     line.classList.toggle("long", s.choices.length > ROW || s.id === "rig-rotation" || s.id === "animation");
     row.append(line, ...(knobs ? [knobs.all] : []));
-    const draw = ([at, own, values]) => {
+    const draw = ([at, own, values, visible]) => {
+      row.hidden = !visible;
       choices.forEach((b, k) => b.setAttribute("aria-pressed", k === at));
       line.classList.toggle("own", own);
       if (!knobs) return;

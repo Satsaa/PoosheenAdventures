@@ -93,6 +93,7 @@ pub struct Things {
     grown: Vec<Grown>,
     px: i32,
     pub(crate) snap: crate::settings::RigSnaps,
+    pub(crate) raster: art::Raster,
     movers: Vec<Mover>,
     /// How each model of the content stands in the light of lamps, for each of its family.
     girths: Vec<Vec<f32>>,
@@ -157,6 +158,7 @@ impl Things {
             content,
             px,
             snap: Default::default(),
+            raster: Default::default(),
             made: Mutex::new(made),
             fires: Mutex::default(),
             rooms: Mutex::default(),
@@ -562,6 +564,7 @@ impl Things {
     fn how(&self, id: StripId) -> How {
         How {
             snap: self.snap_for(id),
+            raster: self.raster,
             ..How::of(id)
         }
     }
@@ -670,7 +673,10 @@ impl Things {
         } else {
             Baker::new(model, self.px as u16)
         };
-        baker.rig_snap(how.snap).paced(how.pace.times())
+        baker
+            .raster(how.raster)
+            .rig_snap(how.snap)
+            .paced(how.pace.times())
     }
 
     fn baked(&self, model: &Model, name: &str, view: Dir8, how: How) -> Fetch {
@@ -926,12 +932,14 @@ pub struct How {
     pub under: bool,
     pub pace: Pace,
     pub snap: art::pose::RigSnap,
+    pub raster: art::Raster,
 }
 
 impl How {
     pub fn of(id: StripId) -> Self {
         Self {
             snap: Default::default(),
+            raster: Default::default(),
             under: id.is_mirrored(),
             pace: id.pace(),
         }

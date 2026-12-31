@@ -16,6 +16,34 @@ use core_::geom::{Dir8, Point};
 /// A step of the ramp, as a share of a texel's tone.
 pub const STEP: f32 = 255.0 / 6.0;
 
+/// Sampling controls used by foreground and background sprite bakers.
+/// The extra passes are opt-in. Area gates trim and balance, and balance
+/// gates local corner directions. Preserve the underlying choices.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Raster {
+    pub ink: bool,
+    pub continuous: bool,
+    pub area: bool,
+    pub trim: bool,
+    pub balance: bool,
+    pub local: bool,
+}
+
+impl Default for Raster {
+    fn default() -> Self {
+        Self {
+            ink: true,
+            continuous: true,
+            area: false,
+            trim: true,
+            balance: false,
+            local: true,
+        }
+    }
+}
+
+core_::wire! { Raster { ink, continuous, area, trim, balance, local } }
+
 /// A model prepared for baking, at one size.
 pub struct Baker<'a> {
     model: &'a Model,
@@ -28,7 +56,7 @@ pub struct Baker<'a> {
     grain_lod: Option<f32>,
     eye_snap: crate::face::EyeSnap,
     rig_snap: RigSnap,
-    continuous: bool,
+    raster: Raster,
     sampling: Sampling<'a>,
 }
 
@@ -119,7 +147,7 @@ impl<'a> Baker<'a> {
             grain_lod: None,
             eye_snap: Default::default(),
             rig_snap: RigSnap::default(),
-            continuous: true,
+            raster: Raster::default(),
             sampling: Sampling::default(),
         }
     }
@@ -138,10 +166,16 @@ impl<'a> Baker<'a> {
         self
     }
 
+    #[must_use]
+    pub const fn raster(mut self, options: Raster) -> Self {
+        self.raster = options;
+        self
+    }
+
     /// Keep a one-pixel path through thin solids. Disable for coverage diagnostics.
     #[must_use]
     pub const fn continuous(mut self, enabled: bool) -> Self {
-        self.continuous = enabled;
+        self.raster.continuous = enabled;
         self
     }
 
@@ -481,13 +515,27 @@ impl<'a> Baker<'a> {
                 .first()
                 .map(|m| &self.model.skins[self.model.parts[m.part].skin])
         };
+        // A mask belongs to this pose only. Pass the same subpixel rays
+        // through depth testing and lighting, then discard the masks.
+        let masks = (self.raster.area && self.sampling.keep.is_none())
+            .then(|| crate::trace::coverage::masks(&solids, self.camera, self.raster));
+        let keep = |s: usize, x, y| masks.as_ref().unwrap()[s].keep(x, y);
+        let offset = |s: usize, x, y| masks.as_ref().unwrap()[s].offset(x, y);
+        let sampling = if masks.is_some() {
+            Sampling {
+                keep: Some(&keep),
+                offset: Some(&offset),
+            }
+        } else {
+            self.sampling
+        };
         let layers = Layer::all(
             &solids,
             self.camera,
             clip.above,
             frame,
-            self.continuous,
-            self.sampling,
+            self.raster.continuous,
+            sampling,
             |s| skin(&solids[s]).is_none_or(|k| k.sheer <= 0.0),
         );
         let bare: Vec<bool> = solids
@@ -507,18 +555,23 @@ impl<'a> Baker<'a> {
         let top = nearest(&layers, frame, |s, x, y| {
             skin(&solids[s]).is_none_or(|k| k.sheer <= sieve(x, y))
         });
-        let lines = Scene {
-            frame,
-            layers: &layers,
-            top: &top,
-            bare: &bare,
-            ground: self.model.ground,
-            skip_fold: &skip_fold,
-            joints: &self.plan.joined(&solids, self.camera),
-        }
-        .lines();
+        let lines = if self.raster.ink {
+            Scene {
+                frame,
+                layers: &layers,
+                top: &top,
+                bare: &bare,
+                ground: self.model.ground,
+                skip_fold: &skip_fold,
+                joints: &self.plan.joined(&solids, self.camera),
+            }
+            .lines()
+        } else {
+            vec![None; top.len()]
+        };
 
         let paint = Paint {
+            sampling,
             baker: self,
             solids: &solids,
             layers: &layers,
@@ -781,6 +834,7 @@ fn nearest(
 }
 
 struct Paint<'a> {
+    sampling: Sampling<'a>,
     baker: &'a Baker<'a>,
     solids: &'a [Solid],
     layers: &'a [Layer],
@@ -868,7 +922,7 @@ impl Paint<'_> {
         let solid = &self.solids[s];
         let away = camera.away();
         let first = self.layers[s].at(x, y);
-        let from = self.baker.sampling.origin(s, x, y, camera);
+        let from = self.sampling.origin(s, x, y, camera);
         let world = add(from, mul(away, first));
         let through = self
             .behind

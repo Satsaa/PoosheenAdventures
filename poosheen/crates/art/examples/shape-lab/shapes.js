@@ -355,7 +355,9 @@ function spanDirection({polygon},n){
   if(Math.abs(area)<1e-8)return 1
   const varianceX=xx/(6*area)-(mx/(3*area))**2
   const varianceY=yy/(6*area)-(my/(3*area))**2
-  return varianceY>=varianceX-1e-7?1:n
+  // Equal axes are common on regular faces. Ignore roundoff in the
+  // projected vertices so it cannot change the trim direction.
+  return varianceY>=varianceX-1e-5*(varianceX+varianceY)?1:n
 }
 // The analytic baker has no mesh diagonals. At each silhouette vertex
 // the previous and next projected vertices define its local triangle.
