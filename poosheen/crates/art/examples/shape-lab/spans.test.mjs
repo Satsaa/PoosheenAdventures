@@ -158,3 +158,11 @@ test('only shared edges pool coverage, preserving independent overlapping layers
   assert.equal(parts[3].seam,null)
   assert.equal(parts[4].seam,null)
 })
+
+test('reversing part order keeps exactly half-covered seam pixels on the same side',()=>{
+  const parts=[{polygon:[[-6,-6],[6,-6],[6,6]]},{polygon:[[-6,-6],[6,6],[-6,6]]}]
+  for(const order of [parts,parts.slice().reverse()]){
+    const {mask}=sampleParts(order,n,true,true,new Float32Array(4*n*n),true)
+    for(let i=-6;i<6;i++)assert.equal(mask[(i+n/2)*(n+1)],1<<order.indexOf(parts[0]))
+  }
+})

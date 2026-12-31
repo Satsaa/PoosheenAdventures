@@ -149,6 +149,11 @@ impl Scene<'_> {
             .filter_map(|&(dx, dy)| {
                 let (qx, qy) = (x + dx, y + dy);
                 let a = self.top(qx, qy).filter(|&a| a != b && !self.bare[a])?;
+                // A colour boundary on one plane has no front or back.
+                // Keep both fills, with ink only on their exposed silhouette.
+                if self.layers[a].coplanar(&self.layers[b]) {
+                    return None;
+                }
                 let there = self.layers[a].at(qx, qy);
                 let gap = here - there;
                 let owns = if gap.abs() > CLEAR * 2.0 {
@@ -160,8 +165,8 @@ impl Scene<'_> {
                 let (one, near) = self.joined(a, b, x, y);
                 // Two planar tips can be neighbours without sharing an
                 // edge. A seam requires another contact along that edge.
-                if self.layers[a].planar
-                    && self.layers[b].planar
+                if self.layers[a].planar()
+                    && self.layers[b].planar()
                     && gap.abs() <= CLEAR
                     && ![-1, 1].into_iter().any(|side| {
                         let p = self.top(x + dy * side, y + dx * side);

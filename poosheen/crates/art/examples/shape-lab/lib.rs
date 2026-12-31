@@ -28,6 +28,8 @@ thread_local! {
     static OFFSETS: RefCell<Vec<[f32; 2]>> = const { RefCell::new(Vec::new()) };
     static MASK: RefCell<[u16;N*N]> = const {RefCell::new([0;N*N])};
     #[cfg(test)]
+    static REVERSE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    #[cfg(test)]
     static RIDGE: RefCell<Vec<usize>> = const { RefCell::new(Vec::new()) };
     static OUTPUT: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
 }
@@ -184,6 +186,10 @@ pub extern "C" fn bake(
     if kind >= 6 {
         fixtures::append(&mut model, kind, len, half, &mut scale);
     }
+    #[cfg(test)]
+    if REVERSE.get() {
+        model.parts.reverse();
+    }
     let orient = Mat::turn(base).then(&Mat::turn(local));
     let mut vertices = Vec::new();
     let mut ranges = Vec::new();
@@ -315,6 +321,44 @@ mod tests {
                 .map(|p| [p[0], p[1], p[2]])
                 .collect()
         })
+    }
+
+    #[test]
+    fn coplanar_edges_have_no_preferred_side() {
+        for (turn, tilt, yaw) in [
+            (342.4, 180., 0.),
+            (15., 0., 12.),
+            (17., 62., -15.),
+            (37., 85., 15.),
+        ] {
+            for sides in 3..=8 {
+                let draw = |reverse, ink| {
+                    REVERSE.set(reverse);
+                    bake(4, turn, tilt, yaw, 18., 4., sides, 0., 0., ink, 1, 0);
+                    REVERSE.set(false);
+                    OUTPUT.with_borrow(|buf| {
+                        buf[..N * N * 4]
+                            .chunks_exact(4)
+                            .map(|px| {
+                                if px[3] == 255 {
+                                    [px[0], px[1], px[2]]
+                                } else {
+                                    [0; 3]
+                                }
+                            })
+                            .collect::<Vec<_>>()
+                    })
+                };
+                let bare = draw(false, 0);
+                for reverse in [false, true] {
+                    let inked = draw(reverse, 1);
+                    assert!(
+                        bare == inked,
+                        "shared edge darkened at {turn}°, {sides} sides, reverse={reverse}"
+                    );
+                }
+            }
+        }
     }
 
     #[test]

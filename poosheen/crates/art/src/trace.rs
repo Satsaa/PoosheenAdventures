@@ -82,11 +82,26 @@ pub struct Layer {
     pub away: Vec<f32>,
     sights: Vec<Sight>,
     pub ridge: Option<Box<Ridge>>,
-    pub planar: bool,
+    // Unit normal and a point on an infinitely thin face.
+    plane: Option<(V3, V3)>,
     ends: Option<(V3, f32)>,
 }
 
 impl Layer {
+    /// Compare the actual planes, not the depths of two different pixels.
+    /// Even a flat sheet can have a large depth gradient seen edge on.
+    pub fn coplanar(&self, other: &Self) -> bool {
+        let (Some((a, p)), Some((b, q))) = (self.plane, other.plane) else {
+            return false;
+        };
+        len(crate::vec::cross(a, b)) < 1e-5
+            && dot(a, sub(p, q)).abs().max(dot(b, sub(p, q)).abs()) < 1e-6
+    }
+
+    pub fn planar(&self) -> bool {
+        self.plane.is_some()
+    }
+
     /// Whether what is seen at this pixel lies past the solid's end, where a neighbour goes on with it.
     pub fn beyond(&self, x: i32, y: i32, camera: Camera) -> bool {
         self.ends.is_some_and(|(way, far)| {
@@ -156,7 +171,7 @@ impl Layer {
                 away: Vec::new(),
                 sights: Vec::new(),
                 ridge: None,
-                planar: false,
+                plane: None,
                 ends: None,
             };
         };
@@ -166,11 +181,18 @@ impl Layer {
             away: vec![NOTHING; frame.wide() * frame.high()],
             sights: Vec::new(),
             ends: solid.ends,
-            planar: solid.pieces.len() == 1
-                && matches!(
-                    solid.pieces[0].placed.shape,
+            plane: match solid.pieces.as_slice() {
+                [m] if matches!(
+                    m.placed.shape,
                     Shape::Crystal { height: 0., .. } | Shape::Drum { half: 0., .. }
-                ),
+                ) =>
+                {
+                    let u = m.placed.way_to_world([1., 0., 0.]);
+                    let v = m.placed.way_to_world([0., 1., 0.]);
+                    Some((unit(crate::vec::cross(u, v)), m.placed.at))
+                }
+                _ => None,
+            },
             ridge: None,
         };
         let away = camera.away();

@@ -99,10 +99,11 @@ function coverage(kind,polygon,turn,tilt,yaw,size,x,y){
   if(kind===0)return discTest(turn,tilt,yaw,size,x,y)
   // Top and left are included, bottom and right excluded. Break an
   // exact boundary tie the same way for both sides of a one-pixel blade.
-  return (i,j)=>{
-    const point=[i+0.00002,j+0.00001]
-    return polygon.every((a,k)=>cross(a,polygon[(k+1)%polygon.length],point)>=0)
-  }
+  return (i,j)=>containsCentre(polygon,i,j)
+}
+function containsCentre(polygon,i,j){
+  const point=[i+0.00002,j+0.00001]
+  return polygon.every((a,k)=>cross(a,polygon[(k+1)%polygon.length],point)>=0)
 }
 // Clip the convex projected face against the four sides of a pixel.
 // Row clipping is shared across the scanline. No colour averaging.
@@ -418,7 +419,7 @@ function sharesSide(a,b){
 }
 // Collect coverage only among neighbours touching the same cell. The
 // depth test still sees every independent layer at a crossing.
-function resolveSeams(parts,spans,balance){
+function resolveSeams(parts,spans,balance,n){
   const adjacent=parts.map(()=>0)
   for(let i=0;i<parts.length;i++)for(let j=0;j<i;j++){
     if(!sharesSide(parts[i].polygon,parts[j].polygon))continue
@@ -442,7 +443,12 @@ function resolveSeams(parts,spans,balance){
         pending=(pending&~bit)|(left&adjacent[s])
         const amount=parts[s].fraction[k]
         total+=amount
-        if(amount>largest){largest=amount;owner=bit}
+        // Resolve equal coverage with the same biased centre ray as the
+        // normal bake. Never let array order choose a shared diagonal.
+        if(amount>largest+1e-7||Math.abs(amount-largest)<=1e-7&&
+           containsCentre(parts[s].polygon,k%n-n/2+.5,Math.floor(k/n)-n/2+.5)){
+          largest=amount;owner=bit
+        }
       }
       if(!(group&(group-1)))continue
       if(balance)spans[k]=(spans[k]&~group)|(total>.5000001?owner:0)
@@ -474,7 +480,7 @@ function sampleParts(parts,n,balance,trim,offsets,local){
     parts[s].selected=selected
     parts[s].seam=null
   })
-  resolveSeams(parts,spans,balance)
+  resolveSeams(parts,spans,balance,n)
   parts.forEach(({selected,across,fraction,polygon,seam},s)=>{
     const bit=1<<s
     const kept=trim?supportedMask(selected,n,across,fraction):selected
